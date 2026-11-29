@@ -1,5 +1,5 @@
 --!strict
--- Full Server API Scanner Bot + Detached FPS/Ping Pill + AFK Booster
+-- Ultra-Lite FPS & Ping Optimizer + 1-3 Player Low-Load Server Hop Bot
 
 local Players = game:GetService("Players")
 local TeleportService = game:GetService("TeleportService")
@@ -8,17 +8,15 @@ local RunService = game:GetService("RunService")
 local Stats = game:GetService("Stats")
 local SoundService = game:GetService("SoundService")
 local Lighting = game:GetService("Lighting")
+local Workspace = game:GetService("Workspace")
 
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
 local CONFIG = {
-	MaxPagesToScan = 25,        -- Bot quét tối đa 25 trang (~2500 server qua cursor)
+	MaxPagesToScan = 25,
 	PageLimit = 100,
-	MaxPlayerRatio = 0.55,      -- Ưu tiên server vắng người để AFK nhẹ
-	MinFps = 55,
-	MaxPingMs = 115,
-	AutoAfkBoost = true,        -- Giảm tải render/hiệu ứng khi treo máy để giữ FPS
+	IdealMaxPlayers = 3,        -- Ưu tiên server chỉ có 1-3 người (ít load nhân vật/skill nhất -> tăng FPS & giảm nghẽn mạng)
 	ClickSoundId = "rbxassetid://9118823101",
 }
 
@@ -45,31 +43,70 @@ local function playClick()
 	end)
 end
 
-local function applyAfkBoost()
-	if not CONFIG.AutoAfkBoost then
-		return
-	end
+-- Ép mở khóa FPS nếu executor hỗ trợ & cắt toàn bộ hiệu ứng nặng cho máy yếu
+local function applyPotatoMode()
+	pcall(function()
+		if typeof(setfpscap) == "function" then
+			setfpscap(120)
+		end
+	end)
+
 	pcall(function()
 		settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+		settings().Rendering.MeshPartDetailLevel = Enum.MeshPartDetailLevel.Level01
 	end)
+
 	pcall(function()
 		Lighting.GlobalShadows = false
 		Lighting.FogEnd = 9e9
+		Lighting.Brightness = 1
 		for _, v in ipairs(Lighting:GetChildren()) do
-			if v:IsA("PostEffect") or v:IsA("Atmosphere") then
-				v.Enabled = false
+			if v:IsA("PostEffect") or v:IsA("Atmosphere") or v:IsA("Sky") or v:IsA("Clouds") then
+				if v:IsA("PostEffect") or v:IsA("Atmosphere") then
+					v.Enabled = false
+				else
+					v:Destroy()
+				end
 			end
 		end
 	end)
-	pcall(function()
-		for _, inst in ipairs(workspace:GetDescendants()) do
-			if inst:IsA("ParticleEmitter") or inst:IsA("Trail") or inst:IsA("Beam") then
-				inst.Enabled = false
-			elseif inst:IsA("BasePart") then
-				inst.Material = Enum.Material.SmoothPlastic
-				inst.CastShadow = false
+
+	local terrain = Workspace:FindFirstChildOfClass("Terrain")
+	if terrain then
+		pcall(function()
+			terrain.WaterWaveSize = 0
+			terrain.WaterWaveSpeed = 0
+			terrain.WaterReflectance = 0
+			terrain.WaterTransparency = 0
+			terrain.Decoration = false
+		end)
+	end
+
+	local function stripInstance(inst: Instance)
+		if inst:IsA("ParticleEmitter") or inst:IsA("Trail") or inst:IsA("Beam") or inst:IsA("Fire") or inst:IsA("Smoke") or inst:IsA("Sparkles") then
+			inst.Enabled = false
+		elseif inst:IsA("Decal") or inst:IsA("Texture") then
+			inst.Transparency = 1
+		elseif inst:IsA("BasePart") then
+			inst.Material = Enum.Material.SmoothPlastic
+			inst.Reflectance = 0
+			inst.CastShadow = false
+		end
+	end
+
+	task.spawn(function()
+		local count = 0
+		for _, inst in ipairs(Workspace:GetDescendants()) do
+			stripInstance(inst)
+			count += 1
+			if count % 400 == 0 then
+				task.wait() -- Tránh đứng máy lúc mới bật script
 			end
 		end
+	end)
+
+	Workspace.DescendantAdded:Connect(function(inst: Instance)
+		stripInstance(inst)
 	end)
 end
 
@@ -118,7 +155,7 @@ local function createDetachedStatsGui(): TextLabel
 	return label
 end
 
-local function createHopMenuGui(): (TextButton, TextLabel)
+local function createHopMenuGui(): (TextButton, TextButton, TextLabel)
 	local existing = PlayerGui:FindFirstChild("AxiomServerHopGui")
 	if existing then
 		existing:Destroy()
@@ -134,7 +171,7 @@ local function createHopMenuGui(): (TextButton, TextLabel)
 	card.Name = "MainMenu"
 	card.AnchorPoint = Vector2.new(0.5, 0.5)
 	card.Position = UDim2.fromScale(0.5, 0.5)
-	card.Size = UDim2.fromOffset(304, 162)
+	card.Size = UDim2.fromOffset(304, 198)
 	card.BackgroundColor3 = Color3.fromRGB(16, 18, 24)
 	card.BorderSizePixel = 0
 	card.Active = true
@@ -153,25 +190,25 @@ local function createHopMenuGui(): (TextButton, TextLabel)
 	local titleLabel = Instance.new("TextLabel")
 	titleLabel.Name = "Header"
 	titleLabel.AnchorPoint = Vector2.new(0.5, 0)
-	titleLabel.Position = UDim2.new(0.5, 0, 0.1, 0)
+	titleLabel.Position = UDim2.new(0.5, 0, 0.08, 0)
 	titleLabel.Size = UDim2.new(0.92, 0, 0, 22)
 	titleLabel.BackgroundTransparency = 1
 	titleLabel.Font = Enum.Font.GothamBlack
-	titleLabel.Text = "API BOT SERVER HOP"
+	titleLabel.Text = "POTATO FPS + EMPTY SERVER HOP"
 	titleLabel.TextColor3 = Color3.fromRGB(255, 210, 48)
-	titleLabel.TextSize = 14
+	titleLabel.TextSize = 13
 	titleLabel.Parent = card
 
 	local hopButton = Instance.new("TextButton")
 	hopButton.Name = "HopButton"
-	hopButton.AnchorPoint = Vector2.new(0.5, 0.5)
-	hopButton.Position = UDim2.fromScale(0.5, 0.52)
-	hopButton.Size = UDim2.fromOffset(232, 46)
+	hopButton.AnchorPoint = Vector2.new(0.5, 0)
+	hopButton.Position = UDim2.new(0.5, 0, 0.25, 0)
+	hopButton.Size = UDim2.fromOffset(236, 42)
 	hopButton.BackgroundColor3 = Color3.fromRGB(255, 210, 48)
 	hopButton.BorderSizePixel = 0
 	hopButton.AutoButtonColor = true
 	hopButton.Font = Enum.Font.GothamBlack
-	hopButton.Text = "SCAN & HOP SERVER"
+	hopButton.Text = "HOP 1-3 PLAYER SERVER"
 	hopButton.TextColor3 = Color3.fromRGB(16, 18, 24)
 	hopButton.TextSize = 13
 	hopButton.Parent = card
@@ -180,19 +217,38 @@ local function createHopMenuGui(): (TextButton, TextLabel)
 	btnCorner.CornerRadius = UDim.new(0, 12)
 	btnCorner.Parent = hopButton
 
+	-- Nút tắt render 3D khi treo máy (giảm tải GPU/CPU tối đa)
+	local blackScreenBtn = Instance.new("TextButton")
+	blackScreenBtn.Name = "AfkRenderToggle"
+	blackScreenBtn.AnchorPoint = Vector2.new(0.5, 0)
+	blackScreenBtn.Position = UDim2.new(0.5, 0, 0.53, 0)
+	blackScreenBtn.Size = UDim2.fromOffset(236, 34)
+	blackScreenBtn.BackgroundColor3 = Color3.fromRGB(32, 37, 50)
+	blackScreenBtn.BorderSizePixel = 0
+	blackScreenBtn.AutoButtonColor = true
+	blackScreenBtn.Font = Enum.Font.GothamBold
+	blackScreenBtn.Text = "AFK 3D RENDER: ON"
+	blackScreenBtn.TextColor3 = Color3.fromRGB(220, 226, 240)
+	blackScreenBtn.TextSize = 11
+	blackScreenBtn.Parent = card
+
+	local blackCorner = Instance.new("UICorner")
+	blackCorner.CornerRadius = UDim.new(0, 10)
+	blackCorner.Parent = blackScreenBtn
+
 	local statusLabel = Instance.new("TextLabel")
 	statusLabel.Name = "StatusLabel"
 	statusLabel.AnchorPoint = Vector2.new(0.5, 1)
-	statusLabel.Position = UDim2.new(0.5, 0, 0.93, 0)
+	statusLabel.Position = UDim2.new(0.5, 0, 0.94, 0)
 	statusLabel.Size = UDim2.new(0.94, 0, 0, 20)
 	statusLabel.BackgroundTransparency = 1
 	statusLabel.Font = Enum.Font.GothamBold
-	statusLabel.Text = "BOT READY | FULL API PAGINATION"
+	statusLabel.Text = "POTATO MODE ACTIVE | READY"
 	statusLabel.TextColor3 = Color3.fromRGB(175, 182, 200)
 	statusLabel.TextSize = 10
 	statusLabel.Parent = card
 
-	return hopButton, statusLabel
+	return hopButton, blackScreenBtn, statusLabel
 end
 
 local function getCurrentPingMs(): number
@@ -246,17 +302,14 @@ local function evaluateServer(raw: any): ServerEntry?
 		return nil
 	end
 
-	local ratio = playing / maxPlayers
 	local ping = tonumber(raw.ping) or 999
 	local fps = tonumber(raw.fps) or 0
 
-	-- Chấm điểm ưu tiên ping thấp, fps cao và server ít người để AFK ổn định
-	local pingScore = math.clamp(220 - ping, -200, 220) * 2.4
-	local fpsScore = math.clamp(fps, 0, 240) * 2.8
-	local emptyBonus = (1 - ratio) * 90
-	local strictBonus = (ping <= CONFIG.MaxPingMs and fps >= CONFIG.MinFps and ratio <= CONFIG.MaxPlayerRatio) and 150 or 0
-
-	local score = pingScore + fpsScore + emptyBonus + strictBonus
+	-- Ưu tiên tuyệt đối server cực vắng (1-3 người) + ping thấp nhất có thể
+	local lowPlayerBonus = math.max(0, (6 - playing)) * 95
+	local pingScore = math.clamp(250 - ping, -250, 250) * 2.5
+	local fpsScore = math.clamp(fps, 0, 240) * 1.5
+	local score = lowPlayerBonus + pingScore + fpsScore
 
 	return {
 		id = raw.id,
@@ -275,7 +328,7 @@ local function botScanAllServers(statusLabel: TextLabel): (ServerEntry?, number)
 	local totalScanned = 0
 
 	for pageIndex = 1, CONFIG.MaxPagesToScan do
-		statusLabel.Text = string.format("BOT SCANNING PAGE %d/%d (%d SRV)...", pageIndex, CONFIG.MaxPagesToScan, totalScanned)
+		statusLabel.Text = string.format("SCANNING PAGE %d/%d (%d SRV)...", pageIndex, CONFIG.MaxPagesToScan, totalScanned)
 		local page, nextCursor = fetchServerPage(placeId, cursor)
 		if #page == 0 then
 			break
@@ -289,20 +342,39 @@ local function botScanAllServers(statusLabel: TextLabel): (ServerEntry?, number)
 			end
 		end
 
+		-- Dừng sớm nếu đã tìm thấy server siêu ngon (1-2 người & ping dưới 95ms)
+		if bestOverall and bestOverall.playing <= 2 and bestOverall.ping <= 95 then
+			break
+		end
+
 		if not nextCursor or nextCursor == "" then
 			break
 		end
 		cursor = nextCursor
-		task.wait(0.12)
+		task.wait(0.1)
 	end
 
 	return bestOverall, totalScanned
 end
 
-applyAfkBoost()
+applyPotatoMode()
 local statsLabel = createDetachedStatsGui()
-local hopButton, statusLabel = createHopMenuGui()
+local hopButton, blackScreenBtn, statusLabel = createHopMenuGui()
 local busy = false
+local renderEnabled = true
+
+blackScreenBtn.MouseButton1Click:Connect(function()
+	playClick()
+	renderEnabled = not renderEnabled
+	RunService:Set3dRenderingEnabled(renderEnabled)
+	if renderEnabled then
+		blackScreenBtn.Text = "AFK 3D RENDER: ON"
+		blackScreenBtn.BackgroundColor3 = Color3.fromRGB(32, 37, 50)
+	else
+		blackScreenBtn.Text = "AFK 3D RENDER: OFF (MAX FPS)"
+		blackScreenBtn.BackgroundColor3 = Color3.fromRGB(46, 125, 75)
+	end
+end)
 
 task.spawn(function()
 	local frameCount = 0
@@ -316,9 +388,9 @@ task.spawn(function()
 			local ping = math.round(getCurrentPingMs())
 			statsLabel.Text = string.format("FPS: %d  |  PING: %d MS", fps, ping)
 
-			if ping <= 100 and fps >= 55 then
+			if ping <= 100 and fps >= 50 then
 				statsLabel.TextColor3 = Color3.fromRGB(95, 235, 135)
-			elseif ping <= 180 and fps >= 35 then
+			elseif ping <= 180 and fps >= 30 then
 				statsLabel.TextColor3 = Color3.fromRGB(255, 210, 48)
 			else
 				statsLabel.TextColor3 = Color3.fromRGB(255, 95, 95)
@@ -332,7 +404,7 @@ end)
 
 TeleportService.TeleportInitFailed:Connect(function(_, result, message)
 	busy = false
-	hopButton.Text = "SCAN & HOP SERVER"
+	hopButton.Text = "HOP 1-3 PLAYER SERVER"
 	statusLabel.Text = "TP FAILED: " .. tostring(result.Name) .. (message ~= "" and (" (" .. message .. ")") or "")
 end)
 
@@ -349,18 +421,17 @@ hopButton.MouseButton1Click:Connect(function()
 		local best, scannedCount = botScanAllServers(statusLabel)
 		if not best then
 			busy = false
-			hopButton.Text = "SCAN & HOP SERVER"
-			statusLabel.Text = string.format("SCANNED %d SERVERS | NO TARGET FOUND", scannedCount)
+			hopButton.Text = "HOP 1-3 PLAYER SERVER"
+			statusLabel.Text = string.format("SCANNED %d SRV | NONE FOUND", scannedCount)
 			return
 		end
 
 		statusLabel.Text = string.format(
-			"JOINING (%d SRV) | PING:%dms | FPS:%d | %d/%d",
-			scannedCount,
-			math.round(best.ping),
-			math.round(best.fps),
+			"JOINING | %d/%d PLR | PING:%dms | FPS:%d",
 			best.playing,
-			best.maxPlayers
+			best.maxPlayers,
+			math.round(best.ping),
+			math.round(best.fps)
 		)
 
 		local ok, err = pcall(function()
@@ -369,7 +440,7 @@ hopButton.MouseButton1Click:Connect(function()
 
 		if not ok then
 			busy = false
-			hopButton.Text = "SCAN & HOP SERVER"
+			hopButton.Text = "HOP 1-3 PLAYER SERVER"
 			statusLabel.Text = "ERR: " .. tostring(err)
 		end
 	end)
