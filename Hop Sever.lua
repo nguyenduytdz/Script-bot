@@ -1,5 +1,5 @@
 --!strict
--- Rounded Server Hop UI + Live Current Server FPS & Ping Bar
+-- Rounded Server Hop UI + Detached External FPS & Ping Pill
 
 local Players = game:GetService("Players")
 local TeleportService = game:GetService("TeleportService")
@@ -55,11 +55,43 @@ local function createHopGui(): (ScreenGui, TextButton, TextLabel, TextLabel)
 	screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	screenGui.Parent = PlayerGui
 
+	-- Thanh FPS & Ping tách riêng hẳn bên ngoài menu
+	local externalBar = Instance.new("Frame")
+	externalBar.Name = "ExternalStatsBar"
+	externalBar.AnchorPoint = Vector2.new(0.5, 0)
+	externalBar.Position = UDim2.new(0.5, 0, 0.24, 0)
+	externalBar.Size = UDim2.fromOffset(196, 30)
+	externalBar.BackgroundColor3 = Color3.fromRGB(16, 18, 24)
+	externalBar.BorderSizePixel = 0
+	externalBar.Active = true
+	externalBar.Draggable = true
+	externalBar.Parent = screenGui
+
+	local extCorner = Instance.new("UICorner")
+	extCorner.CornerRadius = UDim.new(1, 0)
+	extCorner.Parent = externalBar
+
+	local extStroke = Instance.new("UIStroke")
+	extStroke.Color = Color3.fromRGB(255, 210, 48)
+	extStroke.Thickness = 1.5
+	extStroke.Parent = externalBar
+
+	local statsLabel = Instance.new("TextLabel")
+	statsLabel.Name = "StatsLabel"
+	statsLabel.Size = UDim2.fromScale(1, 1)
+	statsLabel.BackgroundTransparency = 1
+	statsLabel.Font = Enum.Font.GothamBlack
+	statsLabel.Text = "FPS: --  |  PING: -- MS"
+	statsLabel.TextColor3 = Color3.fromRGB(235, 240, 255)
+	statsLabel.TextSize = 11
+	statsLabel.Parent = externalBar
+
+	-- Menu chính bo góc ở giữa màn hình
 	local card = Instance.new("Frame")
 	card.Name = "MainMenu"
 	card.AnchorPoint = Vector2.new(0.5, 0.5)
 	card.Position = UDim2.fromScale(0.5, 0.5)
-	card.Size = UDim2.fromOffset(304, 192)
+	card.Size = UDim2.fromOffset(296, 158)
 	card.BackgroundColor3 = Color3.fromRGB(16, 18, 24)
 	card.BorderSizePixel = 0
 	card.Active = true
@@ -78,55 +110,27 @@ local function createHopGui(): (ScreenGui, TextButton, TextLabel, TextLabel)
 	local titleLabel = Instance.new("TextLabel")
 	titleLabel.Name = "Header"
 	titleLabel.AnchorPoint = Vector2.new(0.5, 0)
-	titleLabel.Position = UDim2.new(0.5, 0, 0.07, 0)
-	titleLabel.Size = UDim2.new(0.92, 0, 0, 20)
+	titleLabel.Position = UDim2.new(0.5, 0, 0.1, 0)
+	titleLabel.Size = UDim2.new(0.92, 0, 0, 22)
 	titleLabel.BackgroundTransparency = 1
 	titleLabel.Font = Enum.Font.GothamBlack
 	titleLabel.Text = "LOW PING / HIGH FPS HOP"
 	titleLabel.TextColor3 = Color3.fromRGB(255, 210, 48)
-	titleLabel.TextSize = 13
+	titleLabel.TextSize = 14
 	titleLabel.Parent = card
-
-	local statsBar = Instance.new("Frame")
-	statsBar.Name = "CurrentStatsBar"
-	statsBar.AnchorPoint = Vector2.new(0.5, 0)
-	statsBar.Position = UDim2.new(0.5, 0, 0.21, 0)
-	statsBar.Size = UDim2.new(0.88, 0, 0, 26)
-	statsBar.BackgroundColor3 = Color3.fromRGB(26, 30, 40)
-	statsBar.BorderSizePixel = 0
-	statsBar.Parent = card
-
-	local statsCorner = Instance.new("UICorner")
-	statsCorner.CornerRadius = UDim.new(0, 10)
-	statsCorner.Parent = statsBar
-
-	local statsStroke = Instance.new("UIStroke")
-	statsStroke.Color = Color3.fromRGB(52, 58, 76)
-	statsStroke.Thickness = 1
-	statsStroke.Parent = statsBar
-
-	local statsLabel = Instance.new("TextLabel")
-	statsLabel.Name = "StatsLabel"
-	statsLabel.Size = UDim2.fromScale(1, 1)
-	statsLabel.BackgroundTransparency = 1
-	statsLabel.Font = Enum.Font.GothamBold
-	statsLabel.Text = "FPS: -- | PING: -- MS"
-	statsLabel.TextColor3 = Color3.fromRGB(235, 240, 255)
-	statsLabel.TextSize = 11
-	statsLabel.Parent = statsBar
 
 	local hopButton = Instance.new("TextButton")
 	hopButton.Name = "HopButton"
 	hopButton.AnchorPoint = Vector2.new(0.5, 0.5)
-	hopButton.Position = UDim2.fromScale(0.5, 0.59)
-	hopButton.Size = UDim2.fromOffset(230, 44)
+	hopButton.Position = UDim2.fromScale(0.5, 0.52)
+	hopButton.Size = UDim2.fromOffset(224, 46)
 	hopButton.BackgroundColor3 = Color3.fromRGB(255, 210, 48)
 	hopButton.BorderSizePixel = 0
 	hopButton.AutoButtonColor = true
 	hopButton.Font = Enum.Font.GothamBlack
 	hopButton.Text = "HOP BEST SERVER"
 	hopButton.TextColor3 = Color3.fromRGB(16, 18, 24)
-	hopButton.TextSize = 13
+	hopButton.TextSize = 14
 	hopButton.Parent = card
 
 	local btnCorner = Instance.new("UICorner")
@@ -136,13 +140,13 @@ local function createHopGui(): (ScreenGui, TextButton, TextLabel, TextLabel)
 	local statusLabel = Instance.new("TextLabel")
 	statusLabel.Name = "StatusLabel"
 	statusLabel.AnchorPoint = Vector2.new(0.5, 1)
-	statusLabel.Position = UDim2.new(0.5, 0, 0.94, 0)
-	statusLabel.Size = UDim2.new(0.94, 0, 0, 18)
+	statusLabel.Position = UDim2.new(0.5, 0, 0.93, 0)
+	statusLabel.Size = UDim2.new(0.94, 0, 0, 20)
 	statusLabel.BackgroundTransparency = 1
 	statusLabel.Font = Enum.Font.GothamBold
 	statusLabel.Text = "READY (PING <= 110MS | FPS >= 55)"
 	statusLabel.TextColor3 = Color3.fromRGB(175, 182, 200)
-	statusLabel.TextSize = 10
+	statusLabel.TextSize = 11
 	statusLabel.Parent = card
 
 	return screenGui, hopButton, statusLabel, statsLabel
@@ -291,7 +295,6 @@ end
 local _, hopButton, statusLabel, statsLabel = createHopGui()
 local busy = false
 
--- Cập nhật FPS và Ping của server hiện tại mỗi 0.5s
 task.spawn(function()
 	local frameCount = 0
 	local elapsed = 0
