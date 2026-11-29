@@ -1,9 +1,10 @@
 --!strict
--- Rounded Server Hop UI (Low Ping / High FPS / AFK Friendly)
+-- Rounded Server Hop UI + Live Current Server FPS & Ping Bar
 
 local Players = game:GetService("Players")
 local TeleportService = game:GetService("TeleportService")
 local HttpService = game:GetService("HttpService")
+local RunService = game:GetService("RunService")
 local Stats = game:GetService("Stats")
 local SoundService = game:GetService("SoundService")
 
@@ -11,11 +12,11 @@ local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
 local CONFIG = {
-	MinPlayerRatio = 0.0,       -- 0 = ưu tiên server ít người/vắng để đỡ lag & dễ AFK
-	MaxPlayerRatio = 0.65,      -- Giới hạn số người tối đa so với MaxPlayers
-	MaxPingMs = 140,            -- Ngưỡng ping tối đa ưu tiên (ms)
+	MinFps = 55,                -- Chỉ nhận server có FPS >= 55
+	MaxPingMs = 110,            -- Chỉ nhận server có Ping <= 110ms
+	MaxPlayerRatio = 0.6,       -- Tối đa 60% người chơi để dễ AFK, ít lag
+	MaxPagesToScan = 6,         -- Quét tối đa 6 trang
 	PageLimit = 100,
-	RetryDelay = 1.5,
 	ClickSoundId = "rbxassetid://9118823101",
 }
 
@@ -23,8 +24,8 @@ type ServerEntry = {
 	id: string,
 	playing: number,
 	maxPlayers: number,
-	ping: number?,
-	fps: number?,
+	ping: number,
+	fps: number,
 	score: number,
 }
 
@@ -58,7 +59,7 @@ local function createHopGui(): (ScreenGui, TextButton, TextLabel, TextLabel)
 	card.Name = "MainMenu"
 	card.AnchorPoint = Vector2.new(0.5, 0.5)
 	card.Position = UDim2.fromScale(0.5, 0.5)
-	card.Size = UDim2.fromOffset(290, 155)
+	card.Size = UDim2.fromOffset(304, 192)
 	card.BackgroundColor3 = Color3.fromRGB(16, 18, 24)
 	card.BorderSizePixel = 0
 	card.Active = true
@@ -77,27 +78,55 @@ local function createHopGui(): (ScreenGui, TextButton, TextLabel, TextLabel)
 	local titleLabel = Instance.new("TextLabel")
 	titleLabel.Name = "Header"
 	titleLabel.AnchorPoint = Vector2.new(0.5, 0)
-	titleLabel.Position = UDim2.new(0.5, 0, 0.1, 0)
-	titleLabel.Size = UDim2.new(0.9, 0, 0, 22)
+	titleLabel.Position = UDim2.new(0.5, 0, 0.07, 0)
+	titleLabel.Size = UDim2.new(0.92, 0, 0, 20)
 	titleLabel.BackgroundTransparency = 1
 	titleLabel.Font = Enum.Font.GothamBlack
 	titleLabel.Text = "LOW PING / HIGH FPS HOP"
 	titleLabel.TextColor3 = Color3.fromRGB(255, 210, 48)
-	titleLabel.TextSize = 14
+	titleLabel.TextSize = 13
 	titleLabel.Parent = card
+
+	local statsBar = Instance.new("Frame")
+	statsBar.Name = "CurrentStatsBar"
+	statsBar.AnchorPoint = Vector2.new(0.5, 0)
+	statsBar.Position = UDim2.new(0.5, 0, 0.21, 0)
+	statsBar.Size = UDim2.new(0.88, 0, 0, 26)
+	statsBar.BackgroundColor3 = Color3.fromRGB(26, 30, 40)
+	statsBar.BorderSizePixel = 0
+	statsBar.Parent = card
+
+	local statsCorner = Instance.new("UICorner")
+	statsCorner.CornerRadius = UDim.new(0, 10)
+	statsCorner.Parent = statsBar
+
+	local statsStroke = Instance.new("UIStroke")
+	statsStroke.Color = Color3.fromRGB(52, 58, 76)
+	statsStroke.Thickness = 1
+	statsStroke.Parent = statsBar
+
+	local statsLabel = Instance.new("TextLabel")
+	statsLabel.Name = "StatsLabel"
+	statsLabel.Size = UDim2.fromScale(1, 1)
+	statsLabel.BackgroundTransparency = 1
+	statsLabel.Font = Enum.Font.GothamBold
+	statsLabel.Text = "FPS: -- | PING: -- MS"
+	statsLabel.TextColor3 = Color3.fromRGB(235, 240, 255)
+	statsLabel.TextSize = 11
+	statsLabel.Parent = statsBar
 
 	local hopButton = Instance.new("TextButton")
 	hopButton.Name = "HopButton"
 	hopButton.AnchorPoint = Vector2.new(0.5, 0.5)
-	hopButton.Position = UDim2.fromScale(0.5, 0.52)
-	hopButton.Size = UDim2.fromOffset(220, 46)
+	hopButton.Position = UDim2.fromScale(0.5, 0.59)
+	hopButton.Size = UDim2.fromOffset(230, 44)
 	hopButton.BackgroundColor3 = Color3.fromRGB(255, 210, 48)
 	hopButton.BorderSizePixel = 0
 	hopButton.AutoButtonColor = true
 	hopButton.Font = Enum.Font.GothamBlack
 	hopButton.Text = "HOP BEST SERVER"
 	hopButton.TextColor3 = Color3.fromRGB(16, 18, 24)
-	hopButton.TextSize = 14
+	hopButton.TextSize = 13
 	hopButton.Parent = card
 
 	local btnCorner = Instance.new("UICorner")
@@ -107,54 +136,56 @@ local function createHopGui(): (ScreenGui, TextButton, TextLabel, TextLabel)
 	local statusLabel = Instance.new("TextLabel")
 	statusLabel.Name = "StatusLabel"
 	statusLabel.AnchorPoint = Vector2.new(0.5, 1)
-	statusLabel.Position = UDim2.new(0.5, 0, 0.93, 0)
-	statusLabel.Size = UDim2.new(0.92, 0, 0, 20)
+	statusLabel.Position = UDim2.new(0.5, 0, 0.94, 0)
+	statusLabel.Size = UDim2.new(0.94, 0, 0, 18)
 	statusLabel.BackgroundTransparency = 1
 	statusLabel.Font = Enum.Font.GothamBold
-	statusLabel.Text = "READY TO HOP"
+	statusLabel.Text = "READY (PING <= 110MS | FPS >= 55)"
 	statusLabel.TextColor3 = Color3.fromRGB(175, 182, 200)
-	statusLabel.TextSize = 11
+	statusLabel.TextSize = 10
 	statusLabel.Parent = card
 
-	return screenGui, hopButton, statusLabel, titleLabel
+	return screenGui, hopButton, statusLabel, statsLabel
 end
 
 local function getCurrentPingMs(): number
 	local ok, ping = pcall(function()
-		local item = Stats.Network.ServerStatsItem["Data Ping"]
-		return item and item:GetValue() or 100
+		local net = Stats:FindFirstChild("Network")
+		local serverStats = net and net:FindFirstChild("ServerStatsItem")
+		local dataPing = serverStats and serverStats:FindFirstChild("Data Ping")
+		return dataPing and (dataPing :: any):GetValue() or 0
 	end)
-	return ok and tonumber(ping) or 100
+	return ok and tonumber(ping) or 0
 end
 
-local function fetchServers(placeId: number, cursor: string?): { any }?
+local function fetchServerPage(placeId: number, cursor: string?): ({ any }, string?)
+	local cursorParam = (cursor and cursor ~= "") and ("&cursor=" .. HttpService:UrlEncode(cursor)) or ""
 	local url = string.format(
-		"https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=%d%s",
+		"https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&excludeFullGames=true&limit=%d%s",
 		placeId,
 		CONFIG.PageLimit,
-		cursor and cursor ~= "" and ("&cursor=" .. HttpService:UrlEncode(cursor)) or ""
+		cursorParam
 	)
 
 	local ok, response = pcall(function()
 		return game:HttpGet(url)
 	end)
-
 	if not ok or typeof(response) ~= "string" then
-		return nil
+		return {}, nil
 	end
 
 	local decodedOk, decoded = pcall(function()
 		return HttpService:JSONDecode(response)
 	end)
-
 	if not decodedOk or typeof(decoded) ~= "table" or typeof(decoded.data) ~= "table" then
-		return nil
+		return {}, nil
 	end
 
-	return decoded.data
+	local nextCursor: string? = if typeof(decoded.nextPageCursor) == "string" then decoded.nextPageCursor else nil
+	return decoded.data, nextCursor
 end
 
-local function scoreServer(raw: any): ServerEntry?
+local function parseValidServer(raw: any, strict: boolean): ServerEntry?
 	if typeof(raw) ~= "table" or typeof(raw.id) ~= "string" then
 		return nil
 	end
@@ -169,19 +200,30 @@ local function scoreServer(raw: any): ServerEntry?
 	end
 
 	local ratio = playing / maxPlayers
-	if ratio < CONFIG.MinPlayerRatio or ratio > CONFIG.MaxPlayerRatio then
+	if ratio > CONFIG.MaxPlayerRatio then
 		return nil
 	end
 
-	local ping = tonumber(raw.ping) or 120
-	local fps = tonumber(raw.fps) or 60
+	local pingNum = tonumber(raw.ping)
+	local fpsNum = tonumber(raw.fps)
+	if strict and (pingNum == nil or fpsNum == nil) then
+		return nil
+	end
 
-	-- Điểm càng cao càng ưu tiên: FPS cao, ping thấp, ít người để treo máy mượt
-	local pingPenalty = math.max(0, ping - CONFIG.MaxPingMs) * 1.5
-	local crowdPenalty = ratio * 120
-	local fpsBonus = math.clamp(fps, 15, 240) * 1.2
-	local lowPingBonus = math.max(0, 200 - ping) * 1.4
-	local score = fpsBonus + lowPingBonus - pingPenalty - crowdPenalty
+	local ping = pingNum or 999
+	local fps = fpsNum or 0
+
+	if strict then
+		if ping > CONFIG.MaxPingMs or fps < CONFIG.MinFps then
+			return nil
+		end
+	else
+		if ping > (CONFIG.MaxPingMs + 60) or fps < 35 then
+			return nil
+		end
+	end
+
+	local score = (fps * 3.0) - (ping * 2.5) - (ratio * 80)
 
 	return {
 		id = raw.id,
@@ -193,40 +235,88 @@ local function scoreServer(raw: any): ServerEntry?
 	}
 end
 
-local function pickBestServer(): ServerEntry?
+local function findBestServer(statusLabel: TextLabel): ServerEntry?
 	local placeId = game.PlaceId
-	local candidates: { ServerEntry } = {}
+	local strictMatches: { ServerEntry } = {}
+	local fallbackMatches: { ServerEntry } = {}
 	local cursor: string? = nil
 
-	for _ = 1, 3 do
-		local page = fetchServers(placeId, cursor)
-		if not page then
+	for pageIndex = 1, CONFIG.MaxPagesToScan do
+		statusLabel.Text = string.format("SCANNING PAGE %d/%d...", pageIndex, CONFIG.MaxPagesToScan)
+		local page, nextCursor = fetchServerPage(placeId, cursor)
+		if #page == 0 then
 			break
 		end
 
 		for _, item in ipairs(page) do
-			local scored = scoreServer(item)
-			if scored then
-				table.insert(candidates, scored)
+			local strictEntry = parseValidServer(item, true)
+			if strictEntry then
+				table.insert(strictMatches, strictEntry)
+			else
+				local fallbackEntry = parseValidServer(item, false)
+				if fallbackEntry then
+					table.insert(fallbackMatches, fallbackEntry)
+				end
 			end
 		end
 
-		if #candidates >= 15 then
+		if #strictMatches >= 10 then
 			break
 		end
 
-		cursor = nil
+		if not nextCursor or nextCursor == "" then
+			break
+		end
+		cursor = nextCursor
+		task.wait(0.15)
 	end
 
-	table.sort(candidates, function(a, b)
-		return a.score > b.score
-	end)
+	if #strictMatches > 0 then
+		table.sort(strictMatches, function(a, b)
+			return a.score > b.score
+		end)
+		return strictMatches[1]
+	end
 
-	return candidates[1]
+	if #fallbackMatches > 0 then
+		table.sort(fallbackMatches, function(a, b)
+			return a.score > b.score
+		end)
+		return fallbackMatches[1]
+	end
+
+	return nil
 end
 
-local _, hopButton, statusLabel = createHopGui()
+local _, hopButton, statusLabel, statsLabel = createHopGui()
 local busy = false
+
+-- Cập nhật FPS và Ping của server hiện tại mỗi 0.5s
+task.spawn(function()
+	local frameCount = 0
+	local elapsed = 0
+
+	RunService.RenderStepped:Connect(function(dt: number)
+		frameCount += 1
+		elapsed += dt
+		if elapsed >= 0.5 then
+			local fps = math.round(frameCount / elapsed)
+			local ping = math.round(getCurrentPingMs())
+			statsLabel.Text = string.format("FPS: %d  |  PING: %d MS", fps, ping)
+
+			if ping <= 100 and fps >= 55 then
+				statsLabel.TextColor3 = Color3.fromRGB(95, 235, 135)
+			elseif ping <= 180 and fps >= 35 then
+				statsLabel.TextColor3 = Color3.fromRGB(255, 210, 48)
+			else
+				statsLabel.TextColor3 = Color3.fromRGB(255, 95, 95)
+			end
+
+			frameCount = 0
+			elapsed = 0
+		end
+	end)
+end)
 
 TeleportService.TeleportInitFailed:Connect(function(_, result, message)
 	busy = false
@@ -241,22 +331,21 @@ hopButton.MouseButton1Click:Connect(function()
 	end
 
 	busy = true
-	hopButton.Text = "SCANNING..."
-	statusLabel.Text = string.format("CURRENT PING: %dMS | FINDING SERVER...", math.round(getCurrentPingMs()))
+	hopButton.Text = "FINDING..."
 
 	task.spawn(function()
-		local best = pickBestServer()
+		local best = findBestServer(statusLabel)
 		if not best then
 			busy = false
 			hopButton.Text = "HOP BEST SERVER"
-			statusLabel.Text = "NO SUITABLE SERVER FOUND, TRY AGAIN"
+			statusLabel.Text = "NO LOW-PING HIGH-FPS SERVER FOUND"
 			return
 		end
 
 		statusLabel.Text = string.format(
-			"JOINING | PING: %dms | FPS: %d | %d/%d",
-			math.round(best.ping or 0),
-			math.round(best.fps or 60),
+			"JOINING | PING:%dms | FPS:%d | %d/%d",
+			math.round(best.ping),
+			math.round(best.fps),
 			best.playing,
 			best.maxPlayers
 		)
@@ -266,10 +355,10 @@ hopButton.MouseButton1Click:Connect(function()
 		end)
 
 		if not ok then
-			task.wait(CONFIG.RetryDelay)
 			busy = false
 			hopButton.Text = "HOP BEST SERVER"
 			statusLabel.Text = "ERR: " .. tostring(err)
 		end
 	end)
 end)
+	
