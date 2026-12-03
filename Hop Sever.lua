@@ -1,8 +1,9 @@
 --!strict
--- Rounded Discord Webhook Server Sniper UI (Low Ping / High FPS JobId Exporter)
+-- Low-Impact Discord JobId Sniper (Prevents FPS Drops While Scanning & Sending)
 
 local Players = game:GetService("Players")
 local HttpService = game:GetService("HttpService")
+local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
 
 local LocalPlayer = Players.LocalPlayer
@@ -12,8 +13,9 @@ local CONFIG = {
 	PageLimit = 100,
 	MaxPingMs = 120,
 	MinFps = 55,
-	DefaultScanLimit = 1000,   -- Số lượng server tối đa quét qua API
-	DefaultSendCount = 5,      -- Số lượng server ngon muốn gửi về Discord
+	DefaultScanLimit = 600,    -- Quét vừa đủ để không nghẽn và giữ FPS ổn định
+	DefaultSendCount = 5,
+	ScanYieldEvery = 25,       -- Nhả khung hình sau mỗi 25 server để không rớt FPS
 	ClickSoundId = "rbxassetid://9118823101",
 }
 
@@ -107,9 +109,9 @@ local function createWebhookGui()
 	header.Size = UDim2.new(0.92, 0, 0, 22)
 	header.BackgroundTransparency = 1
 	header.Font = Enum.Font.GothamBlack
-	header.Text = "DISCORD JOB ID SNIPER"
+	header.Text = "DISCORD JOB ID SNIPER (LITE)"
 	header.TextColor3 = Color3.fromRGB(255, 210, 48)
-	header.TextSize = 14
+	header.TextSize = 13
 	header.Parent = card
 
 	local function makeInputBox(placeholder: string, defaultText: string, yPos: number, widthScale: number, xPos: number): TextBox
@@ -143,7 +145,6 @@ local function createWebhookGui()
 	local webhookInput = makeInputBox("Paste Discord Webhook URL...", "", 0.14, 0.9, 0.5)
 	local discordIdInput = makeInputBox("Discord User ID (optional ping)...", "", 0.28, 0.9, 0.5)
 
-	-- Nhãn & ô chỉnh: Số lượng server quét | Số lượng server gửi về Discord
 	local scanLbl = Instance.new("TextLabel")
 	scanLbl.Position = UDim2.new(0.05, 0, 0.415, 0)
 	scanLbl.Size = UDim2.new(0.43, 0, 0, 16)
@@ -194,7 +195,7 @@ local function createWebhookGui()
 	statusLabel.Size = UDim2.new(0.92, 0, 0, 32)
 	statusLabel.BackgroundTransparency = 1
 	statusLabel.Font = Enum.Font.GothamBold
-	statusLabel.Text = "READY | ENTER WEBHOOK & SL SETTINGS"
+	statusLabel.Text = "READY | NON-BLOCKING SCANNER"
 	statusLabel.TextColor3 = Color3.fromRGB(175, 182, 200)
 	statusLabel.TextSize = 10
 	statusLabel.TextWrapped = true
@@ -244,7 +245,6 @@ local function scoreCandidate(raw: any): ServerCandidate?
 	local ping = tonumber(raw.ping) or 999
 	local fps = tonumber(raw.fps) or 0
 
-	-- Ưu tiên ping thấp + fps cao
 	local pingScore = math.clamp(240 - ping, -250, 240) * 2.5
 	local fpsScore = math.clamp(fps, 0, 240) * 2.5
 	local lowPopBonus = (1 - (playing / maxPlayers)) * 50
@@ -265,15 +265,16 @@ local function collectBestServers(scanLimit: number, sendCount: number, statusLa
 	local cursor: string? = nil
 	local pool: { ServerCandidate } = {}
 	local scanned = 0
+	local stepCounter = 0
 
 	local maxPages = math.clamp(math.ceil(scanLimit / CONFIG.PageLimit), 1, 50)
 
-	for pageIdx = 1, maxPages do
+	for _ = 1, maxPages do
 		if scanned >= scanLimit then
 			break
 		end
 
-		statusLabel.Text = string.format("SCANNING %d/%d SERVERS...", scanned, scanLimit)
+		statusLabel.Text = string.format("SCANNING %d/%d...", scanned, scanLimit)
 		local page, nextCursor = fetchServerPage(placeId, cursor)
 		if #page == 0 then
 			break
@@ -284,9 +285,15 @@ local function collectBestServers(scanLimit: number, sendCount: number, statusLa
 				break
 			end
 			scanned += 1
+			stepCounter += 1
+
 			local entry = scoreCandidate(item)
 			if entry then
 				table.insert(pool, entry)
+			end
+
+			if stepCounter % CONFIG.ScanYieldEvery == 0 then
+				RunService.Heartbeat:Wait()
 			end
 		end
 
@@ -294,7 +301,7 @@ local function collectBestServers(scanLimit: number, sendCount: number, statusLa
 			break
 		end
 		cursor = nextCursor
-		task.wait(0.1)
+		task.wait(0.25)
 	end
 
 	table.sort(pool, function(a, b)
@@ -371,7 +378,7 @@ sendButton.MouseButton1Click:Connect(function()
 		return
 	end
 
-	local scanLimit = math.clamp(tonumber(scanCountInput.Text) or CONFIG.DefaultScanLimit, 50, 5000)
+	local scanLimit = math.clamp(tonumber(scanCountInput.Text) or CONFIG.DefaultScanLimit, 50, 3000)
 	local sendCount = math.clamp(tonumber(sendCountInput.Text) or CONFIG.DefaultSendCount, 1, 20)
 	local discordId = discordIdInput.Text
 
@@ -387,7 +394,7 @@ sendButton.MouseButton1Click:Connect(function()
 			return
 		end
 
-		statusLabel.Text = string.format("SENDING %d JOB IDs TO DISCORD...", #topServers)
+		statusLabel.Text = string.format("SENDING %d JOB IDs...", #topServers)
 		local payloadJson = buildDiscordPayload(discordId, game.PlaceId, scanned, topServers)
 		local ok, info = httpPostRequest(webhookUrl, {
 			["Content-Type"] = "application/json",
