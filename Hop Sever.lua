@@ -1,9 +1,9 @@
 --!strict
--- Low-Impact Discord JobId Sniper (Prevents FPS Drops While Scanning & Sending)
+-- Real Low-Ping & High-FPS Server Hopper (Filters Real Server Metrics + Auto-Retry Queue)
 
 local Players = game:GetService("Players")
+local TeleportService = game:GetService("TeleportService")
 local HttpService = game:GetService("HttpService")
-local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
 
 local LocalPlayer = Players.LocalPlayer
@@ -11,15 +11,15 @@ local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
 local CONFIG = {
 	PageLimit = 100,
-	MaxPingMs = 120,
-	MinFps = 55,
-	DefaultScanLimit = 600,    -- Quét vừa đủ để không nghẽn và giữ FPS ổn định
-	DefaultSendCount = 5,
-	ScanYieldEvery = 25,       -- Nhả khung hình sau mỗi 25 server để không rớt FPS
+	MaxPages = 15,              -- Quét sâu tối đa 15 trang để tìm đúng server ping thấp & fps cao
+	MaxPingMs = 110,            -- Ưu tiên server có ping <= 110ms
+	MinFps = 55,                -- Ưu tiên server có fps >= 55
+	MaxPlayerRatio = 0.75,      -- Tránh server gần full dễ kẹt slot khi teleport
+	MaxAttempts = 6,            -- Tự thử server tiếp theo trong danh sách nếu teleport lỗi/đầy
 	ClickSoundId = "rbxassetid://9118823101",
 }
 
-type ServerCandidate = {
+type ServerNode = {
 	id: string,
 	playing: number,
 	maxPlayers: number,
@@ -42,186 +42,99 @@ local function playClick()
 	end)
 end
 
-local function httpPostRequest(url: string, headers: { [string]: string }, body: string): (boolean, string)
-	local reqFunc = (typeof(request) == "function" and request)
-		or (typeof(http_request) == "function" and http_request)
-		or (syn and typeof(syn.request) == "function" and syn.request)
-		or (http and typeof(http.request) == "function" and http.request)
-
-	if reqFunc then
-		local ok, res = pcall(function()
-			return reqFunc({
-				Url = url,
-				Method = "POST",
-				Headers = headers,
-				Body = body,
-			})
-		end)
-		if ok and res then
-			local code = tonumber(res.StatusCode or res.Status) or 0
-			return (code >= 200 and code < 300), tostring(code)
-		end
-		return false, "Request failed"
-	end
-
-	local okPost, errPost = pcall(function()
-		HttpService:PostAsync(url, body, Enum.HttpContentType.ApplicationJson)
-	end)
-	return okPost, tostring(errPost)
-end
-
-local function createWebhookGui()
-	local existing = PlayerGui:FindFirstChild("AxiomDiscordServerSniper")
+local function createHopUi(): (TextButton, TextLabel)
+	local existing = PlayerGui:FindFirstChild("AxiomRealHopGui")
 	if existing then
 		existing:Destroy()
 	end
 
-	local screenGui = Instance.new("ScreenGui")
-	screenGui.Name = "AxiomDiscordServerSniper"
-	screenGui.ResetOnSpawn = false
-	screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-	screenGui.Parent = PlayerGui
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "AxiomRealHopGui"
+	gui.ResetOnSpawn = false
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	gui.Parent = PlayerGui
 
-	local card = Instance.new("Frame")
-	card.Name = "MainCard"
-	card.AnchorPoint = Vector2.new(0.5, 0.5)
-	card.Position = UDim2.fromScale(0.5, 0.5)
-	card.Size = UDim2.fromOffset(336, 304)
-	card.BackgroundColor3 = Color3.fromRGB(16, 18, 24)
-	card.BorderSizePixel = 0
-	card.Active = true
-	card.Draggable = true
-	card.Parent = screenGui
+	local frame = Instance.new("Frame")
+	frame.Name = "HopPanel"
+	frame.AnchorPoint = Vector2.new(0.5, 0.5)
+	frame.Position = UDim2.fromScale(0.5, 0.5)
+	frame.Size = UDim2.fromOffset(304, 162)
+	frame.BackgroundColor3 = Color3.fromRGB(16, 18, 24)
+	frame.BorderSizePixel = 0
+	frame.Active = true
+	frame.Draggable = true
+	frame.Parent = gui
 
-	local cardCorner = Instance.new("UICorner")
-	cardCorner.CornerRadius = UDim.new(0, 18)
-	cardCorner.Parent = card
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 18)
+	corner.Parent = frame
 
-	local cardStroke = Instance.new("UIStroke")
-	cardStroke.Color = Color3.fromRGB(255, 210, 48)
-	cardStroke.Thickness = 2
-	cardStroke.Parent = card
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(255, 210, 48)
+	stroke.Thickness = 2
+	stroke.Parent = frame
 
-	local header = Instance.new("TextLabel")
-	header.Name = "Header"
-	header.AnchorPoint = Vector2.new(0.5, 0)
-	header.Position = UDim2.new(0.5, 0, 0.04, 0)
-	header.Size = UDim2.new(0.92, 0, 0, 22)
-	header.BackgroundTransparency = 1
-	header.Font = Enum.Font.GothamBlack
-	header.Text = "DISCORD JOB ID SNIPER (LITE)"
-	header.TextColor3 = Color3.fromRGB(255, 210, 48)
-	header.TextSize = 13
-	header.Parent = card
+	local title = Instance.new("TextLabel")
+	title.AnchorPoint = Vector2.new(0.5, 0)
+	title.Position = UDim2.new(0.5, 0, 0.09, 0)
+	title.Size = UDim2.new(0.92, 0, 0, 22)
+	title.BackgroundTransparency = 1
+	title.Font = Enum.Font.GothamBlack
+	title.Text = "REAL PING / FPS HOPPER"
+	title.TextColor3 = Color3.fromRGB(255, 210, 48)
+	title.TextSize = 14
+	title.Parent = frame
 
-	local function makeInputBox(placeholder: string, defaultText: string, yPos: number, widthScale: number, xPos: number): TextBox
-		local box = Instance.new("TextBox")
-		box.AnchorPoint = Vector2.new(xPos == 0.5 and 0.5 or 0, 0)
-		box.Position = UDim2.new(xPos, 0, yPos, 0)
-		box.Size = UDim2.new(widthScale, 0, 0, 34)
-		box.BackgroundColor3 = Color3.fromRGB(26, 30, 40)
-		box.BorderSizePixel = 0
-		box.ClearTextOnFocus = false
-		box.Font = Enum.Font.GothamBold
-		box.PlaceholderText = placeholder
-		box.PlaceholderColor3 = Color3.fromRGB(125, 134, 155)
-		box.Text = defaultText
-		box.TextColor3 = Color3.fromRGB(240, 244, 255)
-		box.TextSize = 11
-		box.Parent = card
-
-		local corner = Instance.new("UICorner")
-		corner.CornerRadius = UDim.new(0, 10)
-		corner.Parent = box
-
-		local stroke = Instance.new("UIStroke")
-		stroke.Color = Color3.fromRGB(52, 58, 76)
-		stroke.Thickness = 1
-		stroke.Parent = box
-
-		return box
-	end
-
-	local webhookInput = makeInputBox("Paste Discord Webhook URL...", "", 0.14, 0.9, 0.5)
-	local discordIdInput = makeInputBox("Discord User ID (optional ping)...", "", 0.28, 0.9, 0.5)
-
-	local scanLbl = Instance.new("TextLabel")
-	scanLbl.Position = UDim2.new(0.05, 0, 0.415, 0)
-	scanLbl.Size = UDim2.new(0.43, 0, 0, 16)
-	scanLbl.BackgroundTransparency = 1
-	scanLbl.Font = Enum.Font.GothamBold
-	scanLbl.Text = "SL QUET SERVER"
-	scanLbl.TextColor3 = Color3.fromRGB(185, 192, 210)
-	scanLbl.TextSize = 10
-	scanLbl.TextXAlignment = Enum.TextXAlignment.Left
-	scanLbl.Parent = card
-
-	local sendLbl = Instance.new("TextLabel")
-	sendLbl.Position = UDim2.new(0.52, 0, 0.415, 0)
-	sendLbl.Size = UDim2.new(0.43, 0, 0, 16)
-	sendLbl.BackgroundTransparency = 1
-	sendLbl.Font = Enum.Font.GothamBold
-	sendLbl.Text = "SL GUI VE DISCORD"
-	sendLbl.TextColor3 = Color3.fromRGB(185, 192, 210)
-	sendLbl.TextSize = 10
-	sendLbl.TextXAlignment = Enum.TextXAlignment.Left
-	sendLbl.Parent = card
-
-	local scanCountInput = makeInputBox("Scan count", tostring(CONFIG.DefaultScanLimit), 0.475, 0.43, 0.05)
-	local sendCountInput = makeInputBox("Send count", tostring(CONFIG.DefaultSendCount), 0.475, 0.43, 0.52)
-
-	local sendButton = Instance.new("TextButton")
-	sendButton.Name = "StartSniperButton"
-	sendButton.AnchorPoint = Vector2.new(0.5, 0)
-	sendButton.Position = UDim2.new(0.5, 0, 0.635, 0)
-	sendButton.Size = UDim2.new(0.9, 0, 0, 44)
-	sendButton.BackgroundColor3 = Color3.fromRGB(255, 210, 48)
-	sendButton.BorderSizePixel = 0
-	sendButton.AutoButtonColor = true
-	sendButton.Font = Enum.Font.GothamBlack
-	sendButton.Text = "SCAN & SEND JOB IDs"
-	sendButton.TextColor3 = Color3.fromRGB(16, 18, 24)
-	sendButton.TextSize = 13
-	sendButton.Parent = card
+	local hopBtn = Instance.new("TextButton")
+	hopBtn.AnchorPoint = Vector2.new(0.5, 0.5)
+	hopBtn.Position = UDim2.fromScale(0.5, 0.52)
+	hopBtn.Size = UDim2.fromOffset(232, 46)
+	hopBtn.BackgroundColor3 = Color3.fromRGB(255, 210, 48)
+	hopBtn.BorderSizePixel = 0
+	hopBtn.AutoButtonColor = true
+	hopBtn.Font = Enum.Font.GothamBlack
+	hopBtn.Text = "HOP LOW PING / HIGH FPS"
+	hopBtn.TextColor3 = Color3.fromRGB(16, 18, 24)
+	hopBtn.TextSize = 12
+	hopBtn.Parent = frame
 
 	local btnCorner = Instance.new("UICorner")
 	btnCorner.CornerRadius = UDim.new(0, 12)
-	btnCorner.Parent = sendButton
+	btnCorner.Parent = hopBtn
 
-	local statusLabel = Instance.new("TextLabel")
-	statusLabel.Name = "StatusLabel"
-	statusLabel.AnchorPoint = Vector2.new(0.5, 1)
-	statusLabel.Position = UDim2.new(0.5, 0, 0.96, 0)
-	statusLabel.Size = UDim2.new(0.92, 0, 0, 32)
-	statusLabel.BackgroundTransparency = 1
-	statusLabel.Font = Enum.Font.GothamBold
-	statusLabel.Text = "READY | NON-BLOCKING SCANNER"
-	statusLabel.TextColor3 = Color3.fromRGB(175, 182, 200)
-	statusLabel.TextSize = 10
-	statusLabel.TextWrapped = true
-	statusLabel.Parent = card
+	local status = Instance.new("TextLabel")
+	status.AnchorPoint = Vector2.new(0.5, 1)
+	status.Position = UDim2.new(0.5, 0, 0.93, 0)
+	status.Size = UDim2.new(0.94, 0, 0, 22)
+	status.BackgroundTransparency = 1
+	status.Font = Enum.Font.GothamBold
+	status.Text = "READY | REAL SERVER METRICS ONLY"
+	status.TextColor3 = Color3.fromRGB(175, 182, 200)
+	status.TextSize = 10
+	status.TextWrapped = true
+	status.Parent = frame
 
-	return webhookInput, discordIdInput, scanCountInput, sendCountInput, sendButton, statusLabel
+	return hopBtn, status
 end
 
-local function fetchServerPage(placeId: number, cursor: string?): ({ any }, string?)
-	local cursorParam = (cursor and cursor ~= "") and ("&cursor=" .. HttpService:UrlEncode(cursor)) or ""
+local function getServerPage(placeId: number, cursor: string?): ({ any }, string?)
+	local cursorQuery = (cursor and cursor ~= "") and ("&cursor=" .. HttpService:UrlEncode(cursor)) or ""
 	local url = string.format(
 		"https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&excludeFullGames=true&limit=%d%s",
 		placeId,
 		CONFIG.PageLimit,
-		cursorParam
+		cursorQuery
 	)
 
-	local ok, response = pcall(function()
+	local ok, body = pcall(function()
 		return game:HttpGet(url)
 	end)
-	if not ok or typeof(response) ~= "string" then
+	if not ok or typeof(body) ~= "string" then
 		return {}, nil
 	end
 
 	local decodedOk, decoded = pcall(function()
-		return HttpService:JSONDecode(response)
+		return HttpService:JSONDecode(body)
 	end)
 	if not decodedOk or typeof(decoded) ~= "table" or typeof(decoded.data) ~= "table" then
 		return {}, nil
@@ -231,183 +144,149 @@ local function fetchServerPage(placeId: number, cursor: string?): ({ any }, stri
 	return decoded.data, nextCursor
 end
 
-local function scoreCandidate(raw: any): ServerCandidate?
+local function parseRealServer(raw: any, requireStrictMetrics: boolean): ServerNode?
 	if typeof(raw) ~= "table" or typeof(raw.id) ~= "string" then
 		return nil
 	end
-
-	local playing = tonumber(raw.playing) or 0
-	local maxPlayers = tonumber(raw.maxPlayers) or 1
-	if maxPlayers <= 0 or playing >= maxPlayers then
+	if raw.id == game.JobId then
 		return nil
 	end
 
-	local ping = tonumber(raw.ping) or 999
-	local fps = tonumber(raw.fps) or 0
+	local playing = tonumber(raw.playing)
+	local maxPlayers = tonumber(raw.maxPlayers)
+	local ping = tonumber(raw.ping)
+	local fps = tonumber(raw.fps)
 
-	local pingScore = math.clamp(240 - ping, -250, 240) * 2.5
-	local fpsScore = math.clamp(fps, 0, 240) * 2.5
-	local lowPopBonus = (1 - (playing / maxPlayers)) * 50
-	local tierBonus = (ping <= CONFIG.MaxPingMs and fps >= CONFIG.MinFps) and 140 or 0
+	if not playing or not maxPlayers or maxPlayers <= 0 or playing >= maxPlayers then
+		return nil
+	end
+	if (playing / maxPlayers) > CONFIG.MaxPlayerRatio then
+		return nil
+	end
 
+	-- Chỉ lấy server thật có đủ chỉ số ping & fps do Roblox trả về
+	if not ping or not fps or ping <= 0 or fps <= 0 then
+		return nil
+	end
+
+	if requireStrictMetrics then
+		if ping > CONFIG.MaxPingMs or fps < CONFIG.MinFps then
+			return nil
+		end
+	else
+		if ping > (CONFIG.MaxPingMs + 70) or fps < 35 then
+			return nil
+		end
+	end
+
+	local score = (fps * 3.0) - (ping * 2.5) - ((playing / maxPlayers) * 50)
 	return {
 		id = raw.id,
 		playing = playing,
 		maxPlayers = maxPlayers,
 		ping = ping,
 		fps = fps,
-		score = pingScore + fpsScore + lowPopBonus + tierBonus,
+		score = score,
 	}
 end
 
-local function collectBestServers(scanLimit: number, sendCount: number, statusLabel: TextLabel): ({ ServerCandidate }, number)
+local function buildRankedQueue(status: TextLabel): { ServerNode }
 	local placeId = game.PlaceId
 	local cursor: string? = nil
-	local pool: { ServerCandidate } = {}
-	local scanned = 0
-	local stepCounter = 0
+	local strictList: { ServerNode } = {}
+	local backupList: { ServerNode } = {}
 
-	local maxPages = math.clamp(math.ceil(scanLimit / CONFIG.PageLimit), 1, 50)
-
-	for _ = 1, maxPages do
-		if scanned >= scanLimit then
+	for page = 1, CONFIG.MaxPages do
+		status.Text = string.format("SCANNING REAL SERVERS (PAGE %d/%d)...", page, CONFIG.MaxPages)
+		local list, nextCursor = getServerPage(placeId, cursor)
+		if #list == 0 then
 			break
 		end
 
-		statusLabel.Text = string.format("SCANNING %d/%d...", scanned, scanLimit)
-		local page, nextCursor = fetchServerPage(placeId, cursor)
-		if #page == 0 then
-			break
+		for _, item in ipairs(list) do
+			local strictNode = parseRealServer(item, true)
+			if strictNode then
+				table.insert(strictList, strictNode)
+			else
+				local backupNode = parseRealServer(item, false)
+				if backupNode then
+					table.insert(backupList, backupNode)
+				end
+			end
 		end
 
-		for _, item in ipairs(page) do
-			if scanned >= scanLimit then
-				break
-			end
-			scanned += 1
-			stepCounter += 1
-
-			local entry = scoreCandidate(item)
-			if entry then
-				table.insert(pool, entry)
-			end
-
-			if stepCounter % CONFIG.ScanYieldEvery == 0 then
-				RunService.Heartbeat:Wait()
-			end
+		if #strictList >= 12 then
+			break
 		end
 
 		if not nextCursor or nextCursor == "" then
 			break
 		end
 		cursor = nextCursor
-		task.wait(0.25)
+		task.wait(0.15)
 	end
 
-	table.sort(pool, function(a, b)
+	local chosen = if #strictList > 0 then strictList else backupList
+	table.sort(chosen, function(a, b)
 		return a.score > b.score
 	end)
 
-	local topList: { ServerCandidate } = {}
-	local take = math.min(#pool, sendCount)
-	for i = 1, take do
-		table.insert(topList, pool[i])
-	end
-
-	return topList, scanned
+	return chosen
 end
 
-local function buildDiscordPayload(discordId: string, placeId: number, scanned: number, servers: { ServerCandidate }): string
-	local cleanId = string.gsub(discordId, "%D", "")
-	local mention = (cleanId ~= "") and ("<@" .. cleanId .. ">") or ""
+local hopBtn, status = createHopUi()
+local running = false
+local failedIds: { [string]: boolean } = {}
 
-	local lines: { string } = {}
-	for idx, srv in ipairs(servers) do
-		table.insert(
-			lines,
-			string.format(
-				"**#%d** | Ping: `%dms` | FPS: `%d` | Players: `%d/%d`\nJobId: `%s`",
-				idx,
-				math.round(srv.ping),
-				math.round(srv.fps),
-				srv.playing,
-				srv.maxPlayers,
-				srv.id
-			)
-		)
-	end
+TeleportService.TeleportInitFailed:Connect(function(_, result, msg)
+	status.Text = "RETRYING NEXT SERVER (" .. tostring(result.Name) .. (msg ~= "" and (" - " .. msg) or "") .. ")"
+end)
 
-	local payload = {
-		content = mention ~= "" and mention or nil,
-		embeds = {
-			{
-				title = "Low Ping & High FPS Server List",
-				description = table.concat(lines, "\n\n"),
-				color = 16765232,
-				fields = {
-					{
-						name = "Place ID",
-						value = "`" .. tostring(placeId) .. "`",
-						inline = true,
-					},
-					{
-						name = "Scanned / Sent",
-						value = string.format("`%d / %d`", scanned, #servers),
-						inline = true,
-					},
-				},
-			},
-		},
-	}
-
-	return HttpService:JSONEncode(payload)
-end
-
-local webhookInput, discordIdInput, scanCountInput, sendCountInput, sendButton, statusLabel = createWebhookGui()
-local busy = false
-
-sendButton.MouseButton1Click:Connect(function()
+hopBtn.MouseButton1Click:Connect(function()
 	playClick()
-	if busy then
+	if running then
 		return
 	end
 
-	local webhookUrl = string.match(webhookInput.Text, "^%s*(.-)%s*$") or ""
-	if webhookUrl == "" or not string.find(webhookUrl, "discord.com/api/webhooks", 1, true) then
-		statusLabel.Text = "INVALID DISCORD WEBHOOK URL"
-		return
-	end
-
-	local scanLimit = math.clamp(tonumber(scanCountInput.Text) or CONFIG.DefaultScanLimit, 50, 3000)
-	local sendCount = math.clamp(tonumber(sendCountInput.Text) or CONFIG.DefaultSendCount, 1, 20)
-	local discordId = discordIdInput.Text
-
-	busy = true
-	sendButton.Text = "SCANNING..."
+	running = true
+	hopBtn.Text = "FINDING..."
 
 	task.spawn(function()
-		local topServers, scanned = collectBestServers(scanLimit, sendCount, statusLabel)
-		if #topServers == 0 then
-			busy = false
-			sendButton.Text = "SCAN & SEND JOB IDs"
-			statusLabel.Text = string.format("SCANNED %d | NO SERVERS FOUND", scanned)
-			return
+		local queue = buildRankedQueue(status)
+		local attempts = 0
+
+		for _, node in ipairs(queue) do
+			if attempts >= CONFIG.MaxAttempts then
+				break
+			end
+			if not failedIds[node.id] then
+				attempts += 1
+				status.Text = string.format(
+					"TP #%d | PING: %dms | FPS: %d | %d/%d",
+					attempts,
+					math.round(node.ping),
+					math.round(node.fps),
+					node.playing,
+					node.maxPlayers
+				)
+
+				local ok = pcall(function()
+					TeleportService:TeleportToPlaceInstance(game.PlaceId, node.id, LocalPlayer)
+				end)
+
+				if ok then
+					task.wait(4.5)
+					-- Nếu vẫn còn ở server cũ sau 4.5s nghĩa là slot đầy/bị từ chối -> đánh dấu và thử server kế
+					failedIds[node.id] = true
+				else
+					failedIds[node.id] = true
+				end
+			end
 		end
 
-		statusLabel.Text = string.format("SENDING %d JOB IDs...", #topServers)
-		local payloadJson = buildDiscordPayload(discordId, game.PlaceId, scanned, topServers)
-		local ok, info = httpPostRequest(webhookUrl, {
-			["Content-Type"] = "application/json",
-		}, payloadJson)
-
-		busy = false
-		sendButton.Text = "SCAN & SEND JOB IDs"
-
-		if ok then
-			statusLabel.Text = string.format("SENT %d SERVERS (FROM %d SCANNED)", #topServers, scanned)
-		else
-			statusLabel.Text = "WEBHOOK ERR: " .. tostring(info)
-		end
+		running = false
+		hopBtn.Text = "HOP LOW PING / HIGH FPS"
+		status.Text = "NO OTHER FREE LOW-PING/HIGH-FPS SERVER RIGHT NOW"
 	end)
 end)
-	
+		
