@@ -1,5 +1,5 @@
 --!strict
--- Clean Low-Ping & High-FPS Server Hop Button (No Webhook)
+-- Clean Low-Ping & High-FPS Server Hop Menu (Zero Webhook)
 
 local Players = game:GetService("Players")
 local TeleportService = game:GetService("TeleportService")
@@ -43,19 +43,19 @@ local function playClick()
 end
 
 local function createHopUi(): (TextButton, TextLabel)
-	local existing = PlayerGui:FindFirstChild("AxiomCleanHopGui")
+	local existing = PlayerGui:FindFirstChild("AxiomHopMenuGui")
 	if existing then
 		existing:Destroy()
 	end
 
 	local gui = Instance.new("ScreenGui")
-	gui.Name = "AxiomCleanHopGui"
+	gui.Name = "AxiomHopMenuGui"
 	gui.ResetOnSpawn = false
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.Parent = PlayerGui
 
 	local frame = Instance.new("Frame")
-	frame.Name = "HopPanel"
+	frame.Name = "HopMenu"
 	frame.AnchorPoint = Vector2.new(0.5, 0.5)
 	frame.Position = UDim2.fromScale(0.5, 0.5)
 	frame.Size = UDim2.fromOffset(296, 152)
