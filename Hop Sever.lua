@@ -1,5 +1,5 @@
 --!strict
--- Real Low-Ping & High-FPS Server Hopper (Filters Real Server Metrics + Auto-Retry Queue)
+-- Clean Low-Ping & High-FPS Server Hop Button (No Webhook)
 
 local Players = game:GetService("Players")
 local TeleportService = game:GetService("TeleportService")
@@ -11,11 +11,11 @@ local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
 local CONFIG = {
 	PageLimit = 100,
-	MaxPages = 15,              -- Quét sâu tối đa 15 trang để tìm đúng server ping thấp & fps cao
-	MaxPingMs = 110,            -- Ưu tiên server có ping <= 110ms
-	MinFps = 55,                -- Ưu tiên server có fps >= 55
-	MaxPlayerRatio = 0.75,      -- Tránh server gần full dễ kẹt slot khi teleport
-	MaxAttempts = 6,            -- Tự thử server tiếp theo trong danh sách nếu teleport lỗi/đầy
+	MaxPages = 15,
+	MaxPingMs = 110,
+	MinFps = 55,
+	MaxPlayerRatio = 0.75,
+	MaxAttempts = 6,
 	ClickSoundId = "rbxassetid://9118823101",
 }
 
@@ -43,13 +43,13 @@ local function playClick()
 end
 
 local function createHopUi(): (TextButton, TextLabel)
-	local existing = PlayerGui:FindFirstChild("AxiomRealHopGui")
+	local existing = PlayerGui:FindFirstChild("AxiomCleanHopGui")
 	if existing then
 		existing:Destroy()
 	end
 
 	local gui = Instance.new("ScreenGui")
-	gui.Name = "AxiomRealHopGui"
+	gui.Name = "AxiomCleanHopGui"
 	gui.ResetOnSpawn = false
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.Parent = PlayerGui
@@ -58,7 +58,7 @@ local function createHopUi(): (TextButton, TextLabel)
 	frame.Name = "HopPanel"
 	frame.AnchorPoint = Vector2.new(0.5, 0.5)
 	frame.Position = UDim2.fromScale(0.5, 0.5)
-	frame.Size = UDim2.fromOffset(304, 162)
+	frame.Size = UDim2.fromOffset(296, 152)
 	frame.BackgroundColor3 = Color3.fromRGB(16, 18, 24)
 	frame.BorderSizePixel = 0
 	frame.Active = true
@@ -80,7 +80,7 @@ local function createHopUi(): (TextButton, TextLabel)
 	title.Size = UDim2.new(0.92, 0, 0, 22)
 	title.BackgroundTransparency = 1
 	title.Font = Enum.Font.GothamBlack
-	title.Text = "REAL PING / FPS HOPPER"
+	title.Text = "SERVER HOP"
 	title.TextColor3 = Color3.fromRGB(255, 210, 48)
 	title.TextSize = 14
 	title.Parent = frame
@@ -88,14 +88,14 @@ local function createHopUi(): (TextButton, TextLabel)
 	local hopBtn = Instance.new("TextButton")
 	hopBtn.AnchorPoint = Vector2.new(0.5, 0.5)
 	hopBtn.Position = UDim2.fromScale(0.5, 0.52)
-	hopBtn.Size = UDim2.fromOffset(232, 46)
+	hopBtn.Size = UDim2.fromOffset(224, 46)
 	hopBtn.BackgroundColor3 = Color3.fromRGB(255, 210, 48)
 	hopBtn.BorderSizePixel = 0
 	hopBtn.AutoButtonColor = true
 	hopBtn.Font = Enum.Font.GothamBlack
-	hopBtn.Text = "HOP LOW PING / HIGH FPS"
+	hopBtn.Text = "HOP SERVER"
 	hopBtn.TextColor3 = Color3.fromRGB(16, 18, 24)
-	hopBtn.TextSize = 12
+	hopBtn.TextSize = 14
 	hopBtn.Parent = frame
 
 	local btnCorner = Instance.new("UICorner")
@@ -105,13 +105,12 @@ local function createHopUi(): (TextButton, TextLabel)
 	local status = Instance.new("TextLabel")
 	status.AnchorPoint = Vector2.new(0.5, 1)
 	status.Position = UDim2.new(0.5, 0, 0.93, 0)
-	status.Size = UDim2.new(0.94, 0, 0, 22)
+	status.Size = UDim2.new(0.94, 0, 0, 20)
 	status.BackgroundTransparency = 1
 	status.Font = Enum.Font.GothamBold
-	status.Text = "READY | REAL SERVER METRICS ONLY"
+	status.Text = "READY"
 	status.TextColor3 = Color3.fromRGB(175, 182, 200)
-	status.TextSize = 10
-	status.TextWrapped = true
+	status.TextSize = 11
 	status.Parent = frame
 
 	return hopBtn, status
@@ -163,8 +162,6 @@ local function parseRealServer(raw: any, requireStrictMetrics: boolean): ServerN
 	if (playing / maxPlayers) > CONFIG.MaxPlayerRatio then
 		return nil
 	end
-
-	-- Chỉ lấy server thật có đủ chỉ số ping & fps do Roblox trả về
 	if not ping or not fps or ping <= 0 or fps <= 0 then
 		return nil
 	end
@@ -197,7 +194,7 @@ local function buildRankedQueue(status: TextLabel): { ServerNode }
 	local backupList: { ServerNode } = {}
 
 	for page = 1, CONFIG.MaxPages do
-		status.Text = string.format("SCANNING REAL SERVERS (PAGE %d/%d)...", page, CONFIG.MaxPages)
+		status.Text = string.format("SCANNING PAGE %d/%d...", page, CONFIG.MaxPages)
 		local list, nextCursor = getServerPage(placeId, cursor)
 		if #list == 0 then
 			break
@@ -239,7 +236,7 @@ local running = false
 local failedIds: { [string]: boolean } = {}
 
 TeleportService.TeleportInitFailed:Connect(function(_, result, msg)
-	status.Text = "RETRYING NEXT SERVER (" .. tostring(result.Name) .. (msg ~= "" and (" - " .. msg) or "") .. ")"
+	status.Text = "RETRYING (" .. tostring(result.Name) .. (msg ~= "" and (" - " .. msg) or "") .. ")"
 end)
 
 hopBtn.MouseButton1Click:Connect(function()
@@ -249,7 +246,7 @@ hopBtn.MouseButton1Click:Connect(function()
 	end
 
 	running = true
-	hopBtn.Text = "FINDING..."
+	hopBtn.Text = "HOPPING..."
 
 	task.spawn(function()
 		local queue = buildRankedQueue(status)
@@ -262,7 +259,7 @@ hopBtn.MouseButton1Click:Connect(function()
 			if not failedIds[node.id] then
 				attempts += 1
 				status.Text = string.format(
-					"TP #%d | PING: %dms | FPS: %d | %d/%d",
+					"TP #%d | PING:%dms | FPS:%d | %d/%d",
 					attempts,
 					math.round(node.ping),
 					math.round(node.fps),
@@ -276,7 +273,6 @@ hopBtn.MouseButton1Click:Connect(function()
 
 				if ok then
 					task.wait(4.5)
-					-- Nếu vẫn còn ở server cũ sau 4.5s nghĩa là slot đầy/bị từ chối -> đánh dấu và thử server kế
 					failedIds[node.id] = true
 				else
 					failedIds[node.id] = true
@@ -285,8 +281,8 @@ hopBtn.MouseButton1Click:Connect(function()
 		end
 
 		running = false
-		hopBtn.Text = "HOP LOW PING / HIGH FPS"
-		status.Text = "NO OTHER FREE LOW-PING/HIGH-FPS SERVER RIGHT NOW"
+		hopBtn.Text = "HOP SERVER"
+		status.Text = "NO SERVER FOUND, TRY AGAIN"
 	end)
 end)
 		
