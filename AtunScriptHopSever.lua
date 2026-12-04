@@ -1,38 +1,35 @@
 local Players = game:GetService("Players")
-local TeleportService = game:GetService("TeleportService")
 
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
--- Xóa UI cũ nếu chạy lại script
-if PlayerGui:FindFirstChild("FriendFinderUI") then
-	PlayerGui.FriendFinderUI:Destroy()
+if PlayerGui:FindFirstChild("ProfileLookupUI") then
+	PlayerGui.ProfileLookupUI:Destroy()
 end
 
 local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "FriendFinderUI"
+ScreenGui.Name = "ProfileLookupUI"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.Parent = PlayerGui
 
 local MainFrame = Instance.new("Frame")
-MainFrame.Size = UDim2.new(0, 290, 0, 230)
-MainFrame.Position = UDim2.new(0.5, -145, 0.5, -115)
-MainFrame.BackgroundColor3 = Color3.fromRGB(24, 24, 28)
+MainFrame.Size = UDim2.new(0, 300, 0, 215)
+MainFrame.Position = UDim2.new(0.5, -150, 0.5, -107)
+MainFrame.BackgroundColor3 = Color3.fromRGB(22, 22, 26)
 MainFrame.BorderSizePixel = 0
 MainFrame.Active = true
 MainFrame.Draggable = true
 MainFrame.Parent = ScreenGui
-
 Instance.new("UICorner", MainFrame).CornerRadius = UDim.new(0, 10)
 
 local Title = Instance.new("TextLabel")
 Title.Size = UDim2.new(1, -40, 0, 32)
 Title.Position = UDim2.new(0, 10, 0, 0)
 Title.BackgroundTransparency = 1
-Title.Text = "TÌM BẠN BÈ & JOIN"
+Title.Text = "TRA CỨU PROFILE @USERNAME"
 Title.TextColor3 = Color3.fromRGB(255, 220, 60)
 Title.Font = Enum.Font.GothamBold
-Title.TextSize = 14
+Title.TextSize = 13
 Title.TextXAlignment = Enum.TextXAlignment.Left
 Title.Parent = MainFrame
 
@@ -51,174 +48,174 @@ CloseBtn.MouseButton1Click:Connect(function()
 	ScreenGui:Destroy()
 end)
 
-local SearchBox = Instance.new("TextBox")
-SearchBox.Size = UDim2.new(1, -20, 0, 32)
-SearchBox.Position = UDim2.new(0, 10, 0, 38)
-SearchBox.BackgroundColor3 = Color3.fromRGB(36, 36, 42)
-SearchBox.PlaceholderText = "Nhập tên hoặc tên hiển thị bạn bè..."
-SearchBox.PlaceholderColor3 = Color3.fromRGB(150, 150, 160)
-SearchBox.Text = ""
-SearchBox.TextColor3 = Color3.fromRGB(255, 255, 255)
-SearchBox.Font = Enum.Font.Gotham
-SearchBox.TextSize = 13
-SearchBox.ClearTextOnFocus = false
-SearchBox.Parent = MainFrame
-Instance.new("UICorner", SearchBox).CornerRadius = UDim.new(0, 6)
+local InputBox = Instance.new("TextBox")
+InputBox.Size = UDim2.new(1, -86, 0, 32)
+InputBox.Position = UDim2.new(0, 10, 0, 38)
+InputBox.BackgroundColor3 = Color3.fromRGB(34, 34, 40)
+InputBox.PlaceholderText = "Nhập @username (vd: @builderman)"
+InputBox.PlaceholderColor3 = Color3.fromRGB(145, 145, 155)
+InputBox.Text = ""
+InputBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+InputBox.Font = Enum.Font.Gotham
+InputBox.TextSize = 12
+InputBox.ClearTextOnFocus = false
+InputBox.Parent = MainFrame
+Instance.new("UICorner", InputBox).CornerRadius = UDim.new(0, 6)
 
-local StatusLabel = Instance.new("TextLabel")
-StatusLabel.Size = UDim2.new(1, -20, 0, 24)
-StatusLabel.Position = UDim2.new(0, 10, 0, 74)
-StatusLabel.BackgroundTransparency = 1
-StatusLabel.Text = "Đang tải danh sách bạn bè..."
-StatusLabel.TextColor3 = Color3.fromRGB(190, 190, 200)
-StatusLabel.Font = Enum.Font.GothamMedium
-StatusLabel.TextSize = 12
-StatusLabel.TextXAlignment = Enum.TextXAlignment.Left
-StatusLabel.Parent = MainFrame
+local SearchBtn = Instance.new("TextButton")
+SearchBtn.Size = UDim2.new(0, 68, 0, 32)
+SearchBtn.Position = UDim2.new(1, -78, 0, 38)
+SearchBtn.BackgroundColor3 = Color3.fromRGB(55, 130, 235)
+SearchBtn.Text = "TÌM"
+SearchBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+SearchBtn.Font = Enum.Font.GothamBold
+SearchBtn.TextSize = 12
+SearchBtn.Parent = MainFrame
+Instance.new("UICorner", SearchBtn).CornerRadius = UDim.new(0, 6)
 
-local ResultFrame = Instance.new("Frame")
-ResultFrame.Size = UDim2.new(1, -20, 0, 115)
-ResultFrame.Position = UDim2.new(0, 10, 0, 102)
-ResultFrame.BackgroundColor3 = Color3.fromRGB(32, 32, 38)
-ResultFrame.Parent = MainFrame
-Instance.new("UICorner", ResultFrame).CornerRadius = UDim.new(0, 8)
+local CardFrame = Instance.new("Frame")
+CardFrame.Size = UDim2.new(1, -20, 0, 125)
+CardFrame.Position = UDim2.new(0, 10, 0, 78)
+CardFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
+CardFrame.Parent = MainFrame
+Instance.new("UICorner", CardFrame).CornerRadius = UDim.new(0, 8)
 
-local FriendNameLbl = Instance.new("TextLabel")
-FriendNameLbl.Size = UDim2.new(1, -16, 0, 24)
-FriendNameLbl.Position = UDim2.new(0, 8, 0, 8)
-FriendNameLbl.BackgroundTransparency = 1
-FriendNameLbl.Text = "Chưa tìm thấy bạn bè"
-FriendNameLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
-FriendNameLbl.Font = Enum.Font.GothamBold
-FriendNameLbl.TextSize = 13
-FriendNameLbl.TextXAlignment = Enum.TextXAlignment.Left
-FriendNameLbl.Parent = ResultFrame
+local AvatarImg = Instance.new("ImageLabel")
+AvatarImg.Size = UDim2.new(0, 96, 0, 96)
+AvatarImg.Position = UDim2.new(0, 12, 0.5, -48)
+AvatarImg.BackgroundColor3 = Color3.fromRGB(42, 42, 50)
+AvatarImg.Image = ""
+AvatarImg.Parent = CardFrame
+Instance.new("UICorner", AvatarImg).CornerRadius = UDim.new(0, 10)
 
-local OnlineStateLbl = Instance.new("TextLabel")
-OnlineStateLbl.Size = UDim2.new(1, -16, 0, 22)
-OnlineStateLbl.Position = UDim2.new(0, 8, 0, 32)
-OnlineStateLbl.BackgroundTransparency = 1
-OnlineStateLbl.Text = "Trạng thái: ---"
-OnlineStateLbl.TextColor3 = Color3.fromRGB(180, 180, 190)
-OnlineStateLbl.Font = Enum.Font.Gotham
-OnlineStateLbl.TextSize = 12
-OnlineStateLbl.TextXAlignment = Enum.TextXAlignment.Left
-OnlineStateLbl.Parent = ResultFrame
+local DisplayNameLbl = Instance.new("TextLabel")
+DisplayNameLbl.Size = UDim2.new(1, -124, 0, 24)
+DisplayNameLbl.Position = UDim2.new(0, 116, 0, 14)
+DisplayNameLbl.BackgroundTransparency = 1
+DisplayNameLbl.Text = "Chưa có dữ liệu"
+DisplayNameLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+DisplayNameLbl.Font = Enum.Font.GothamBold
+DisplayNameLbl.TextSize = 14
+DisplayNameLbl.TextXAlignment = Enum.TextXAlignment.Left
+DisplayNameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+DisplayNameLbl.Parent = CardFrame
 
-local JoinBtn = Instance.new("TextButton")
-JoinBtn.Size = UDim2.new(1, -16, 0, 36)
-JoinBtn.Position = UDim2.new(0, 8, 1, -44)
-JoinBtn.BackgroundColor3 = Color3.fromRGB(70, 70, 80)
-JoinBtn.Text = "KHÔNG THỂ JOIN (OFFLINE)"
-JoinBtn.TextColor3 = Color3.fromRGB(200, 200, 200)
-JoinBtn.Font = Enum.Font.GothamBold
-JoinBtn.TextSize = 12
-JoinBtn.AutoButtonColor = false
-JoinBtn.Parent = ResultFrame
-Instance.new("UICorner", JoinBtn).CornerRadius = UDim.new(0, 6)
+local HandleLbl = Instance.new("TextLabel")
+HandleLbl.Size = UDim2.new(1, -124, 0, 20)
+HandleLbl.Position = UDim2.new(0, 116, 0, 38)
+HandleLbl.BackgroundTransparency = 1
+HandleLbl.Text = "@---"
+HandleLbl.TextColor3 = Color3.fromRGB(255, 220, 60)
+HandleLbl.Font = Enum.Font.GothamMedium
+HandleLbl.TextSize = 12
+HandleLbl.TextXAlignment = Enum.TextXAlignment.Left
+HandleLbl.Parent = CardFrame
 
-local FriendsList = {}
-local SelectedFriend = nil
+local UserIdLbl = Instance.new("TextLabel")
+UserIdLbl.Size = UDim2.new(1, -124, 0, 20)
+UserIdLbl.Position = UDim2.new(0, 116, 0, 60)
+UserIdLbl.BackgroundTransparency = 1
+UserIdLbl.Text = "UserId: ---"
+UserIdLbl.TextColor3 = Color3.fromRGB(170, 170, 180)
+UserIdLbl.Font = Enum.Font.Gotham
+UserIdLbl.TextSize = 12
+UserIdLbl.TextXAlignment = Enum.TextXAlignment.Left
+UserIdLbl.Parent = CardFrame
 
-task.spawn(function()
-	local ok, pages = pcall(function()
-		return LocalPlayer:GetFriendsAsync()
-	end)
-	if ok and pages then
-		while true do
-			for _, item in ipairs(pages:GetCurrentPage()) do
-				table.insert(FriendsList, item)
-			end
-			if pages.IsFinished then break end
-			pages:AdvanceToNextPageAsync()
-		end
-		StatusLabel.Text = "Đã tải " .. #FriendsList .. " bạn bè. Hãy gõ tên để tìm."
-	else
-		StatusLabel.Text = "Không lấy được danh sách bạn bè."
+local StatusLbl = Instance.new("TextLabel")
+StatusLbl.Size = UDim2.new(1, -124, 0, 22)
+StatusLbl.Position = UDim2.new(0, 116, 0, 84)
+StatusLbl.BackgroundTransparency = 1
+StatusLbl.Text = "Trạng thái: Chờ nhập tên"
+StatusLbl.TextColor3 = Color3.fromRGB(150, 210, 255)
+StatusLbl.Font = Enum.Font.Gotham
+StatusLbl.TextSize = 11
+StatusLbl.TextXAlignment = Enum.TextXAlignment.Left
+StatusLbl.Parent = CardFrame
+
+local function cleanUsername(raw)
+	local s = string.gsub(raw or "", "^%s*(.-)%s*$", "%1")
+	if string.sub(s, 1, 1) == "@" then
+		s = string.sub(s, 2)
 	end
-end)
-
-local function setJoinable(canJoin, labelText)
-	if canJoin then
-		JoinBtn.BackgroundColor3 = Color3.fromRGB(45, 175, 95)
-		JoinBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-		JoinBtn.Text = labelText or "JOIN NGAY"
-		JoinBtn.AutoButtonColor = true
-	else
-		JoinBtn.BackgroundColor3 = Color3.fromRGB(70, 70, 80)
-		JoinBtn.TextColor3 = Color3.fromRGB(190, 190, 190)
-		JoinBtn.Text = labelText or "KHÔNG THỂ JOIN (OFFLINE)"
-		JoinBtn.AutoButtonColor = false
-	end
+	return s
 end
 
-local function refreshFriendStatus()
-	if not SelectedFriend then
-		FriendNameLbl.Text = "Chưa tìm thấy bạn bè"
-		OnlineStateLbl.Text = "Trạng thái: ---"
-		setJoinable(false, "KHÔNG THỂ JOIN")
+local function lookupUser(rawInput)
+	local username = cleanUsername(rawInput)
+	if username == "" then
+		StatusLbl.Text = "Trạng thái: Vui lòng nhập @username"
 		return
 	end
 
-	local uname = SelectedFriend.Username or ""
-	local dname = SelectedFriend.DisplayName or uname
-	local uid = SelectedFriend.Id
+	StatusLbl.Text = "Trạng thái: Đang tìm..."
+	SearchBtn.Active = false
 
-	FriendNameLbl.Text = dname .. " (@" .. uname .. ")"
+	task.spawn(function()
+		local okId, userId = pcall(function()
+			return Players:GetUserIdFromNameAsync(username)
+		end)
 
-	-- Kiểm tra có đang ở cùng server hiện tại không
-	local inCurrentServer = Players:FindFirstChild(uname) ~= nil
-	-- Kiểm tra trạng thái online nếu API trả về
-	local isOnline = SelectedFriend.IsOnline == true
+		if not okId or not userId then
+			DisplayNameLbl.Text = "Không tìm thấy tài khoản"
+			HandleLbl.Text = "@" .. username
+			UserIdLbl.Text = "UserId: ---"
+			StatusLbl.Text = "Trạng thái: Tên sai hoặc không tồn tại"
+			SearchBtn.Active = true
+			return
+		end
 
-	if inCurrentServer then
-		OnlineStateLbl.Text = "Trạng thái: Đang ở cùng server hiện tại"
-		OnlineStateLbl.TextColor3 = Color3.fromRGB(90, 220, 130)
-		setJoinable(false, "ĐANG Ở CÙNG SERVER")
-	elseif isOnline then
-		OnlineStateLbl.Text = "Trạng thái: Đang online (UserId: " .. tostring(uid) .. ")"
-		OnlineStateLbl.TextColor3 = Color3.fromRGB(255, 220, 60)
-		setJoinable(true, "JOIN BẠN BÈ")
-	else
-		OnlineStateLbl.Text = "Trạng thái: Đang offline hoặc ẩn trạng thái"
-		OnlineStateLbl.TextColor3.fromRGB(235, 95, 95)
-		setJoinable(false, "OFFLINE - KHÔNG THỂ JOIN")
-	end
+		-- Lấy tên chính xác theo hệ thống (nếu có trong server hoặc qua NameFromUserIdAsync)
+		local resolvedName = username
+		local okName, fetchedName = pcall(function()
+			return Players:GetNameFromUserIdAsync(userId)
+		end)
+		if okName and fetchedName then
+			resolvedName = fetchedName
+		end
+
+		local displayName = resolvedName
+		local plrInServer = Players:GetPlayerByUserId(userId)
+		if plrInServer then
+			displayName = plrInServer.DisplayName
+		end
+
+		-- Lấy ảnh avatar (AvatarBust / AvatarHeadShot / AvatarThumbnail)
+		local okThumb, thumbUrl = pcall(function()
+			local content = Players:GetUserThumbnailAsync(
+				userId,
+				Enum.ThumbnailType.AvatarBust,
+				Enum.ThumbnailSize.Size150x150
+			)
+			return content
+		end)
+
+		DisplayNameLbl.Text = displayName
+		HandleLbl.Text = "@" .. resolvedName
+		UserIdLbl.Text = "UserId: " .. tostring(userId)
+
+		if okThumb and thumbUrl then
+			AvatarImg.Image = thumbUrl
+		end
+
+		if plrInServer then
+			StatusLbl.Text = "Trạng thái: Đang có mặt trong server này"
+			StatusLbl.TextColor3 = Color3.fromRGB(95, 225, 130)
+		else
+			StatusLbl.Text = "Trạng thái: Đã tải profile (không ở server này)"
+			StatusLbl.TextColor3 = Color3.fromRGB(255, 220, 60)
+		end
+
+		SearchBtn.Active = true
+	end)
 end
 
-SearchBox:GetPropertyChangedSignal("Text"):Connect(function()
-	local q = string.lower(SearchBox.Text)
-	SelectedFriend = nil
-
-	if q == "" then
-		refreshFriendStatus()
-		return
-	end
-
-	for _, f in ipairs(FriendsList) do
-		local u = string.lower(f.Username or "")
-		local d = string.lower(f.DisplayName or "")
-		if string.find(u, q, 1, true) or string.find(d, q, 1, true) then
-			SelectedFriend = f
-			break
-		end
-	end
-
-	refreshFriendStatus()
+SearchBtn.MouseButton1Click:Connect(function()
+	lookupUser(InputBox.Text)
 end)
 
-JoinBtn.MouseButton1Click:Connect(function()
-	if not SelectedFriend then return end
-	local inCurrentServer = Players:FindFirstChild(SelectedFriend.Username or "") ~= nil
-	if inCurrentServer or SelectedFriend.IsOnline ~= true then
-		return
-	end
-
-	-- Thử teleport theo UserId (chỉ hoạt động nếu game cho phép và không bị chặn bởi server/blacklist)
-	local ok, err = pcall(function()
-		TeleportService:TeleportAsync(game.PlaceId, { LocalPlayer })
-	end)
-	if not ok then
-		StatusLabel.Text = "Không thể chuyển server: " .. tostring(err)
+InputBox.FocusLost:Connect(function(enterPressed)
+	if enterPressed then
+		lookupUser(InputBox.Text)
 	end
 end)
