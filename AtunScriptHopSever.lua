@@ -10,11 +10,13 @@ end
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "ProfileLookupUI"
 ScreenGui.ResetOnSpawn = false
+ScreenGui.DisplayOrder = 999
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.Parent = PlayerGui
 
 local MainFrame = Instance.new("Frame")
-MainFrame.Size = UDim2.new(0, 300, 0, 215)
-MainFrame.Position = UDim2.new(0.5, -150, 0.5, -107)
+MainFrame.Size = UDim2.new(0, 300, 0, 220)
+MainFrame.Position = UDim2.new(0.5, -150, 0.5, -110)
 MainFrame.BackgroundColor3 = Color3.fromRGB(22, 22, 26)
 MainFrame.BorderSizePixel = 0
 MainFrame.Active = true
@@ -52,7 +54,7 @@ local InputBox = Instance.new("TextBox")
 InputBox.Size = UDim2.new(1, -86, 0, 32)
 InputBox.Position = UDim2.new(0, 10, 0, 38)
 InputBox.BackgroundColor3 = Color3.fromRGB(34, 34, 40)
-InputBox.PlaceholderText = "Nhập @username (vd: @builderman)"
+InputBox.PlaceholderText = "Nhập đúng @username..."
 InputBox.PlaceholderColor3 = Color3.fromRGB(145, 145, 155)
 InputBox.Text = ""
 InputBox.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -74,7 +76,7 @@ SearchBtn.Parent = MainFrame
 Instance.new("UICorner", SearchBtn).CornerRadius = UDim.new(0, 6)
 
 local CardFrame = Instance.new("Frame")
-CardFrame.Size = UDim2.new(1, -20, 0, 125)
+CardFrame.Size = UDim2.new(1, -20, 0, 130)
 CardFrame.Position = UDim2.new(0, 10, 0, 78)
 CardFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
 CardFrame.Parent = MainFrame
@@ -89,20 +91,20 @@ AvatarImg.Parent = CardFrame
 Instance.new("UICorner", AvatarImg).CornerRadius = UDim.new(0, 10)
 
 local DisplayNameLbl = Instance.new("TextLabel")
-DisplayNameLbl.Size = UDim2.new(1, -124, 0, 24)
-DisplayNameLbl.Position = UDim2.new(0, 116, 0, 14)
+DisplayNameLbl.Size = UDim2.new(1, -124, 0, 22)
+DisplayNameLbl.Position = UDim2.new(0, 116, 0, 10)
 DisplayNameLbl.BackgroundTransparency = 1
 DisplayNameLbl.Text = "Chưa có dữ liệu"
 DisplayNameLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 DisplayNameLbl.Font = Enum.Font.GothamBold
-DisplayNameLbl.TextSize = 14
+DisplayNameLbl.TextSize = 13
 DisplayNameLbl.TextXAlignment = Enum.TextXAlignment.Left
 DisplayNameLbl.TextTruncate = Enum.TextTruncate.AtEnd
 DisplayNameLbl.Parent = CardFrame
 
 local HandleLbl = Instance.new("TextLabel")
 HandleLbl.Size = UDim2.new(1, -124, 0, 20)
-HandleLbl.Position = UDim2.new(0, 116, 0, 38)
+HandleLbl.Position = UDim2.new(0, 116, 0, 32)
 HandleLbl.BackgroundTransparency = 1
 HandleLbl.Text = "@---"
 HandleLbl.TextColor3 = Color3.fromRGB(255, 220, 60)
@@ -113,7 +115,7 @@ HandleLbl.Parent = CardFrame
 
 local UserIdLbl = Instance.new("TextLabel")
 UserIdLbl.Size = UDim2.new(1, -124, 0, 20)
-UserIdLbl.Position = UDim2.new(0, 116, 0, 60)
+UserIdLbl.Position = UDim2.new(0, 116, 0, 52)
 UserIdLbl.BackgroundTransparency = 1
 UserIdLbl.Text = "UserId: ---"
 UserIdLbl.TextColor3 = Color3.fromRGB(170, 170, 180)
@@ -123,14 +125,16 @@ UserIdLbl.TextXAlignment = Enum.TextXAlignment.Left
 UserIdLbl.Parent = CardFrame
 
 local StatusLbl = Instance.new("TextLabel")
-StatusLbl.Size = UDim2.new(1, -124, 0, 22)
-StatusLbl.Position = UDim2.new(0, 116, 0, 84)
+StatusLbl.Size = UDim2.new(1, -124, 0, 38)
+StatusLbl.Position = UDim2.new(0, 116, 0, 74)
 StatusLbl.BackgroundTransparency = 1
 StatusLbl.Text = "Trạng thái: Chờ nhập tên"
 StatusLbl.TextColor3 = Color3.fromRGB(150, 210, 255)
 StatusLbl.Font = Enum.Font.Gotham
 StatusLbl.TextSize = 11
+StatusLbl.TextWrapped = true
 StatusLbl.TextXAlignment = Enum.TextXAlignment.Left
+StatusLbl.TextYAlignment = Enum.TextYAlignment.Top
 StatusLbl.Parent = CardFrame
 
 local function cleanUsername(raw)
@@ -141,36 +145,51 @@ local function cleanUsername(raw)
 	return s
 end
 
+local isSearching = false
+
 local function lookupUser(rawInput)
+	if isSearching then return end
 	local username = cleanUsername(rawInput)
 	if username == "" then
-		StatusLbl.Text = "Trạng thái: Vui lòng nhập @username"
+		StatusLbl.Text = "Lỗi: Chưa nhập @username"
 		return
 	end
 
-	StatusLbl.Text = "Trạng thái: Đang tìm..."
-	SearchBtn.Active = false
+	isSearching = true
+	AvatarImg.Image = ""
+	StatusLbl.TextColor3 = Color3.fromRGB(255, 220, 60)
+	StatusLbl.Text = "Đang tìm UserId cho @" .. username .. "..."
 
 	task.spawn(function()
 		local okId, userId = pcall(function()
 			return Players:GetUserIdFromNameAsync(username)
 		end)
 
-		if not okId or not userId then
-			DisplayNameLbl.Text = "Không tìm thấy tài khoản"
+		if not okId then
+			DisplayNameLbl.Text = "Lỗi gọi API"
 			HandleLbl.Text = "@" .. username
 			UserIdLbl.Text = "UserId: ---"
-			StatusLbl.Text = "Trạng thái: Tên sai hoặc không tồn tại"
-			SearchBtn.Active = true
+			StatusLbl.TextColor3 = Color3.fromRGB(235, 95, 95)
+			StatusLbl.Text = "GetUserIdFromNameAsync lỗi: " .. tostring(userId)
+			isSearching = false
 			return
 		end
 
-		-- Lấy tên chính xác theo hệ thống (nếu có trong server hoặc qua NameFromUserIdAsync)
+		if type(userId) ~= "number" or userId <= 0 then
+			DisplayNameLbl.Text = "Không tìm thấy"
+			HandleLbl.Text = "@" .. username
+			UserIdLbl.Text = "UserId: 0"
+			StatusLbl.TextColor3 = Color3.fromRGB(235, 95, 95)
+			StatusLbl.Text = "Không có tài khoản với @username này"
+			isSearching = false
+			return
+		end
+
 		local resolvedName = username
 		local okName, fetchedName = pcall(function()
 			return Players:GetNameFromUserIdAsync(userId)
 		end)
-		if okName and fetchedName then
+		if okName and type(fetchedName) == "string" and fetchedName ~= "" then
 			resolvedName = fetchedName
 		end
 
@@ -180,33 +199,29 @@ local function lookupUser(rawInput)
 			displayName = plrInServer.DisplayName
 		end
 
-		-- Lấy ảnh avatar (AvatarBust / AvatarHeadShot / AvatarThumbnail)
+		DisplayNameLbl.Text = displayName
+		HandleLbl.Text = "@" .. resolvedName
+		UserIdLbl.Text = "UserId: " .. tostring(userId)
+		StatusLbl.Text = "Đang tải ảnh avatar..."
+
 		local okThumb, thumbUrl = pcall(function()
-			local content = Players:GetUserThumbnailAsync(
+			return Players:GetUserThumbnailAsync(
 				userId,
 				Enum.ThumbnailType.AvatarBust,
 				Enum.ThumbnailSize.Size150x150
 			)
-			return content
 		end)
 
-		DisplayNameLbl.Text = displayName
-		HandleLbl.Text = "@" .. resolvedName
-		UserIdLbl.Text = "UserId: " .. tostring(userId)
-
-		if okThumb and thumbUrl then
+		if okThumb and type(thumbUrl) == "string" and thumbUrl ~= "" then
 			AvatarImg.Image = thumbUrl
-		end
-
-		if plrInServer then
-			StatusLbl.Text = "Trạng thái: Đang có mặt trong server này"
 			StatusLbl.TextColor3 = Color3.fromRGB(95, 225, 130)
+			StatusLbl.Text = plrInServer and "Đang ở cùng server này" or "Đã tải xong profile & avatar"
 		else
-			StatusLbl.Text = "Trạng thái: Đã tải profile (không ở server này)"
-			StatusLbl.TextColor3 = Color3.fromRGB(255, 220, 60)
+			StatusLbl.TextColor3 = Color3.fromRGB(235, 150, 70)
+			StatusLbl.Text = "Đã lấy tên/ID nhưng lỗi tải ảnh: " .. tostring(thumbUrl)
 		end
 
-		SearchBtn.Active = true
+		isSearching = false
 	end)
 end
 
