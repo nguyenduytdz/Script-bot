@@ -4,8 +4,11 @@ local TeleportService = game:GetService("TeleportService")
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
-if PlayerGui:FindFirstChild("ProfileAndFriendUI") then
-	PlayerGui.ProfileAndFriendUI:Destroy()
+-- Xóa UI cũ nếu chạy lại script trong cùng server
+for _, gui in ipairs(PlayerGui:GetChildren()) do
+	if gui.Name == "ProfileAndFriendUI" then
+		gui:Destroy()
+	end
 end
 
 local ScreenGui = Instance.new("ScreenGui")
@@ -16,8 +19,8 @@ ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.Parent = PlayerGui
 
 local MainFrame = Instance.new("Frame")
-MainFrame.Size = UDim2.new(0, 330, 0, 275)
-MainFrame.Position = UDim2.new(0.5, -165, 0.5, -137)
+MainFrame.Size = UDim2.new(0, 336, 0, 285)
+MainFrame.Position = UDim2.new(0.5, -168, 0.5, -142)
 MainFrame.BackgroundColor3 = Color3.fromRGB(22, 22, 26)
 MainFrame.BorderSizePixel = 0
 MainFrame.Active = true
@@ -51,7 +54,7 @@ CloseBtn.Activated:Connect(function()
 	ScreenGui:Destroy()
 end)
 
--- Thanh 2 tab: Profile & Friend
+-- 2 Tab
 local TabBar = Instance.new("Frame")
 TabBar.Size = UDim2.new(1, -20, 0, 28)
 TabBar.Position = UDim2.new(0, 10, 0, 32)
@@ -122,28 +125,28 @@ CardFrame.Parent = ProfilePage
 Instance.new("UICorner", CardFrame).CornerRadius = UDim.new(0, 8)
 
 local AvatarImg = Instance.new("ImageLabel")
-AvatarImg.Size = UDim2.new(0, 96, 0, 96)
-AvatarImg.Position = UDim2.new(0, 12, 0.5, -48)
+AvatarImg.Size = UDim2.new(0, 92, 0, 92)
+AvatarImg.Position = UDim2.new(0, 10, 0.5, -46)
 AvatarImg.BackgroundColor3 = Color3.fromRGB(42, 42, 50)
 AvatarImg.Image = ""
 AvatarImg.Parent = CardFrame
 Instance.new("UICorner", AvatarImg).CornerRadius = UDim.new(0, 10)
 
 local DisplayNameLbl = Instance.new("TextLabel")
-DisplayNameLbl.Size = UDim2.new(1, -124, 0, 22)
-DisplayNameLbl.Position = UDim2.new(0, 116, 0, 12)
+DisplayNameLbl.Size = UDim2.new(1, -114, 0, 20)
+DisplayNameLbl.Position = UDim2.new(0, 108, 0, 10)
 DisplayNameLbl.BackgroundTransparency = 1
 DisplayNameLbl.Text = "Chưa có dữ liệu"
 DisplayNameLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 DisplayNameLbl.Font = Enum.Font.GothamBold
-DisplayNameLbl.TextSize = 14
+DisplayNameLbl.TextSize = 13
 DisplayNameLbl.TextXAlignment = Enum.TextXAlignment.Left
 DisplayNameLbl.TextTruncate = Enum.TextTruncate.AtEnd
 DisplayNameLbl.Parent = CardFrame
 
 local HandleLbl = Instance.new("TextLabel")
-HandleLbl.Size = UDim2.new(1, -124, 0, 20)
-HandleLbl.Position = UDim2.new(0, 116, 0, 34)
+HandleLbl.Size = UDim2.new(1, -114, 0, 18)
+HandleLbl.Position = UDim2.new(0, 108, 0, 30)
 HandleLbl.BackgroundTransparency = 1
 HandleLbl.Text = "@---"
 HandleLbl.TextColor3 = Color3.fromRGB(255, 220, 60)
@@ -152,29 +155,29 @@ HandleLbl.TextSize = 12
 HandleLbl.TextXAlignment = Enum.TextXAlignment.Left
 HandleLbl.Parent = CardFrame
 
-local UserIdLbl = Instance.new("TextLabel")
-UserIdLbl.Size = UDim2.new(1, -124, 0, 20)
-UserIdLbl.Position = UDim2.new(0, 116, 0, 56)
-UserIdLbl.BackgroundTransparency = 1
-UserIdLbl.Text = "UserId: ---"
-UserIdLbl.TextColor3 = Color3.fromRGB(170, 170, 180)
-UserIdLbl.Font = Enum.Font.Gotham
-UserIdLbl.TextSize = 12
-UserIdLbl.TextXAlignment = Enum.TextXAlignment.Left
-UserIdLbl.Parent = CardFrame
+local OnlineStatusLbl = Instance.new("TextLabel")
+OnlineStatusLbl.Size = UDim2.new(1, -114, 0, 18)
+OnlineStatusLbl.Position = UDim2.new(0, 108, 0, 50)
+OnlineStatusLbl.BackgroundTransparency = 1
+OnlineStatusLbl.Text = "Trạng thái: ---"
+OnlineStatusLbl.TextColor3 = Color3.fromRGB(170, 170, 180)
+OnlineStatusLbl.Font = Enum.Font.GothamBold
+OnlineStatusLbl.TextSize = 11
+OnlineStatusLbl.TextXAlignment = Enum.TextXAlignment.Left
+OnlineStatusLbl.Parent = CardFrame
 
-local StatusLbl = Instance.new("TextLabel")
-StatusLbl.Size = UDim2.new(1, -124, 0, 36)
-StatusLbl.Position = UDim2.new(0, 116, 0, 78)
-StatusLbl.BackgroundTransparency = 1
-StatusLbl.Text = "Trạng thái: Chờ nhập @username"
-StatusLbl.TextColor3 = Color3.fromRGB(150, 210, 255)
-StatusLbl.Font = Enum.Font.Gotham
-StatusLbl.TextSize = 11
-StatusLbl.TextWrapped = true
-StatusLbl.TextXAlignment = Enum.TextXAlignment.Left
-StatusLbl.TextYAlignment = Enum.TextYAlignment.Top
-StatusLbl.Parent = CardFrame
+local ProfileJoinBtn = Instance.new("TextButton")
+ProfileJoinBtn.Size = UDim2.new(1, -114, 0, 30)
+ProfileJoinBtn.Position = UDim2.new(0, 108, 1, -38)
+ProfileJoinBtn.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+ProfileJoinBtn.Text = "JOIN (OFFLINE)"
+ProfileJoinBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
+ProfileJoinBtn.Font = Enum.Font.GothamBold
+ProfileJoinBtn.TextSize = 11
+ProfileJoinBtn.Active = false
+ProfileJoinBtn.AutoButtonColor = false
+ProfileJoinBtn.Parent = CardFrame
+Instance.new("UICorner", ProfileJoinBtn).CornerRadius = UDim.new(0, 6)
 
 -- ==================== TAB 2: FRIEND ====================
 local FriendPage = Instance.new("Frame")
@@ -191,10 +194,10 @@ FriendTopBar.BackgroundTransparency = 1
 FriendTopBar.Parent = FriendPage
 
 local FriendInfoLbl = Instance.new("TextLabel")
-FriendInfoLbl.Size = UDim2.new(1, -76, 1, 0)
+FriendInfoLbl.Size = UDim2.new(1, -78, 1, 0)
 FriendInfoLbl.Position = UDim2.new(0, 0, 0, 0)
 FriendInfoLbl.BackgroundTransparency = 1
-FriendInfoLbl.Text = "Đang quét bạn bè..."
+FriendInfoLbl.Text = "Chưa quét bạn bè"
 FriendInfoLbl.TextColor3 = Color3.fromRGB(195, 195, 205)
 FriendInfoLbl.Font = Enum.Font.GothamMedium
 FriendInfoLbl.TextSize = 11
@@ -203,8 +206,8 @@ FriendInfoLbl.TextTruncate = Enum.TextTruncate.AtEnd
 FriendInfoLbl.Parent = FriendTopBar
 
 local RefreshFriendBtn = Instance.new("TextButton")
-RefreshFriendBtn.Size = UDim2.new(0, 70, 1, 0)
-RefreshFriendBtn.Position = UDim2.new(1, -70, 0, 0)
+RefreshFriendBtn.Size = UDim2.new(0, 72, 1, 0)
+RefreshFriendBtn.Position = UDim2.new(1, -72, 0, 0)
 RefreshFriendBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 54)
 RefreshFriendBtn.Text = "Quét lại"
 RefreshFriendBtn.TextColor3 = Color3.fromRGB(255, 220, 60)
@@ -276,74 +279,144 @@ local function makeAvatarUrl(userId)
 	return "rbxthumb://type=AvatarHeadShot&id=" .. tostring(userId) .. "&w=150&h=150"
 end
 
+local CachedFriendsById = {}
+
+local function setProfileJoinState(canJoin, textLabel)
+	if canJoin then
+		ProfileJoinBtn.BackgroundColor3 = Color3.fromRGB(40, 175, 90)
+		ProfileJoinBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		ProfileJoinBtn.Text = textLabel or "JOIN"
+		ProfileJoinBtn.Active = true
+		ProfileJoinBtn.AutoButtonColor = true
+	else
+		ProfileJoinBtn.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+		ProfileJoinBtn.TextColor3 = Color3.fromRGB(140, 140, 150)
+		ProfileJoinBtn.Text = textLabel or "JOIN (OFFLINE)"
+		ProfileJoinBtn.Active = false
+		ProfileJoinBtn.AutoButtonColor = false
+	end
+end
+
 -- Logic Tab Profile
+local SelectedProfileTarget = nil
 local isSearching = false
 
 local function lookupUser(rawInput)
 	if isSearching then return end
 	local username = cleanUsername(rawInput)
 	if username == "" then
-		StatusLbl.TextColor3 = Color3.fromRGB(235, 95, 95)
-		StatusLbl.Text = "Vui lòng nhập @username"
+		OnlineStatusLbl.TextColor3 = Color3.fromRGB(235, 95, 95)
+		OnlineStatusLbl.Text = "Chưa nhập @username"
+		setProfileJoinState(false, "JOIN (OFFLINE)")
 		return
 	end
 
 	isSearching = true
+	SelectedProfileTarget = nil
 	AvatarImg.Image = ""
-	StatusLbl.TextColor3 = Color3.fromRGB(255, 220, 60)
-	StatusLbl.Text = "Đang tìm @" .. username .. "..."
+	setProfileJoinState(false, "ĐANG TẢI...")
+	OnlineStatusLbl.TextColor3 = Color3.fromRGB(255, 220, 60)
+	OnlineStatusLbl.Text = "Đang tìm @" .. username .. "..."
 
 	task.spawn(function()
-		local okId, userId = pcall(function()
+		local userId = nil
+		local resolvedName = username
+		local displayName = username
+
+		local okId, idRes = pcall(function()
 			return Players:GetUserIdFromNameAsync(username)
 		end)
+		if okId and type(idRes) == "number" and idRes > 0 then
+			userId = idRes
+		end
 
-		if not okId or type(userId) ~= "number" or userId <= 0 then
+		if not userId then
+			local lowerTarget = string.lower(username)
+			for _, plr in ipairs(Players:GetPlayers()) do
+				if string.lower(plr.Name) == lowerTarget or string.lower(plr.DisplayName) == lowerTarget then
+					userId = plr.UserId
+					resolvedName = plr.Name
+					displayName = plr.DisplayName
+					break
+				end
+			end
+		end
+
+		if not userId then
 			DisplayNameLbl.Text = "Không tìm thấy"
 			HandleLbl.Text = "@" .. username
-			UserIdLbl.Text = "UserId: ---"
-			StatusLbl.TextColor3 = Color3.fromRGB(235, 95, 95)
-			StatusLbl.Text = "Không tìm thấy @username hoặc lỗi mạng"
+			OnlineStatusLbl.TextColor3 = Color3.fromRGB(235, 95, 95)
+			OnlineStatusLbl.Text = "Offline / Không tồn tại"
+			setProfileJoinState(false, "JOIN (OFFLINE)")
 			isSearching = false
 			return
 		end
 
-		local resolvedName = username
 		local okName, fetchedName = pcall(function()
 			return Players:GetNameFromUserIdAsync(userId)
 		end)
 		if okName and type(fetchedName) == "string" and fetchedName ~= "" then
 			resolvedName = fetchedName
+			if displayName == username then
+				displayName = fetchedName
+			end
 		end
 
-		local displayName = resolvedName
 		local plrInServer = Players:GetPlayerByUserId(userId)
 		if plrInServer then
 			displayName = plrInServer.DisplayName
 			resolvedName = plrInServer.Name
 		end
 
+		local friendEntry = CachedFriendsById[userId]
+		local isOnline = (plrInServer ~= nil) or (friendEntry ~= nil and friendEntry.IsOnline == true)
+
 		DisplayNameLbl.Text = displayName
 		HandleLbl.Text = "@" .. resolvedName
-		UserIdLbl.Text = "UserId: " .. tostring(userId)
 		AvatarImg.Image = makeAvatarUrl(userId)
 
-		local okThumb, thumbUrl = pcall(function()
-			return Players:GetUserThumbnailAsync(
+		pcall(function()
+			local thumbUrl = Players:GetUserThumbnailAsync(
 				userId,
 				Enum.ThumbnailType.AvatarBust,
 				Enum.ThumbnailSize.Size150x150
 			)
+			if type(thumbUrl) == "string" and thumbUrl ~= "" then
+				AvatarImg.Image = thumbUrl
+			end
 		end)
-		if okThumb and type(thumbUrl) == "string" and thumbUrl ~= "" then
-			AvatarImg.Image = thumbUrl
+
+		if plrInServer then
+			OnlineStatusLbl.TextColor3 = Color3.fromRGB(95, 225, 130)
+			OnlineStatusLbl.Text = "Trạng thái: Online (Cùng server)"
+			setProfileJoinState(false, "ĐANG Ở CÙNG SERVER")
+		elseif isOnline then
+			SelectedProfileTarget = { UserId = userId, Username = resolvedName }
+			OnlineStatusLbl.TextColor3 = Color3.fromRGB(95, 225, 130)
+			OnlineStatusLbl.Text = "Trạng thái: Online"
+			setProfileJoinState(true, "JOIN")
+		else
+			OnlineStatusLbl.TextColor3 = Color3.fromRGB(235, 95, 95)
+			OnlineStatusLbl.Text = "Trạng thái: Offline"
+			setProfileJoinState(false, "JOIN (OFFLINE)")
 		end
 
-		StatusLbl.TextColor3 = Color3.fromRGB(95, 225, 130)
-		StatusLbl.Text = plrInServer and "Đang có mặt trong server này" or "Đã hiện profile & avatar"
 		isSearching = false
 	end)
 end
+
+ProfileJoinBtn.Activated:Connect(function()
+	if not ProfileJoinBtn.Active or not SelectedProfileTarget then return end
+	ProfileJoinBtn.Text = "ĐANG JOIN..."
+	local okTp, errTp = pcall(function()
+		TeleportService:TeleportAsync(game.PlaceId, { LocalPlayer })
+	end)
+	if not okTp then
+		OnlineStatusLbl.TextColor3 = Color3.fromRGB(235, 95, 95)
+		OnlineStatusLbl.Text = "Lỗi Join: " .. tostring(errTp)
+		setProfileJoinState(true, "JOIN")
+	end
+end)
 
 SearchBtn.Activated:Connect(function()
 	lookupUser(InputBox.Text)
@@ -387,9 +460,8 @@ local function createFriendRow(friendData, orderIndex)
 	Img.Parent = Row
 	Instance.new("UICorner", Img).CornerRadius = UDim.new(0, 8)
 
-	-- Tên chính nằm trên
 	local MainNameLbl = Instance.new("TextLabel")
-	MainNameLbl.Size = UDim2.new(1, -124, 0, 18)
+	MainNameLbl.Size = UDim2.new(1, -126, 0, 18)
 	MainNameLbl.Position = UDim2.new(0, 57, 0, 4)
 	MainNameLbl.BackgroundTransparency = 1
 	MainNameLbl.Text = dname
@@ -400,9 +472,8 @@ local function createFriendRow(friendData, orderIndex)
 	MainNameLbl.TextTruncate = Enum.TextTruncate.AtEnd
 	MainNameLbl.Parent = Row
 
-	-- Tên @ nằm dưới tên chính
 	local AtNameLbl = Instance.new("TextLabel")
-	AtNameLbl.Size = UDim2.new(1, -124, 0, 16)
+	AtNameLbl.Size = UDim2.new(1, -126, 0, 16)
 	AtNameLbl.Position = UDim2.new(0, 57, 0, 21)
 	AtNameLbl.BackgroundTransparency = 1
 	AtNameLbl.Text = "@" .. uname
@@ -413,9 +484,8 @@ local function createFriendRow(friendData, orderIndex)
 	AtNameLbl.TextTruncate = Enum.TextTruncate.AtEnd
 	AtNameLbl.Parent = Row
 
-	-- Trạng thái online / offline nằm dưới tên @
 	local StateLbl = Instance.new("TextLabel")
-	StateLbl.Size = UDim2.new(1, -124, 0, 16)
+	StateLbl.Size = UDim2.new(1, -126, 0, 16)
 	StateLbl.Position = UDim2.new(0, 57, 0, 37)
 	StateLbl.BackgroundTransparency = 1
 	StateLbl.Font = Enum.Font.GothamBold
@@ -423,10 +493,9 @@ local function createFriendRow(friendData, orderIndex)
 	StateLbl.TextXAlignment = Enum.TextXAlignment.Left
 	StateLbl.Parent = Row
 
-	-- Nút Join nằm kế bên tên người đó
 	local JoinBtn = Instance.new("TextButton")
-	JoinBtn.Size = UDim2.new(0, 58, 0, 28)
-	JoinBtn.Position = UDim2.new(1, -65, 0.5, -14)
+	JoinBtn.Size = UDim2.new(0, 60, 0, 28)
+	JoinBtn.Position = UDim2.new(1, -67, 0.5, -14)
 	JoinBtn.Font = Enum.Font.GothamBold
 	JoinBtn.TextSize = 11
 	JoinBtn.Parent = Row
@@ -435,16 +504,18 @@ local function createFriendRow(friendData, orderIndex)
 	if inServer then
 		StateLbl.Text = "Online (Cùng server)"
 		StateLbl.TextColor3 = Color3.fromRGB(95, 225, 130)
-		JoinBtn.Text = "Đang ở đây"
-		JoinBtn.BackgroundColor3 = Color3.fromRGB(52, 52, 62)
-		JoinBtn.TextColor3 = Color3.fromRGB(165, 165, 175)
+		JoinBtn.Text = "Cùng sv"
+		JoinBtn.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+		JoinBtn.TextColor3 = Color3.fromRGB(140, 140, 150)
+		JoinBtn.Active = false
 		JoinBtn.AutoButtonColor = false
 	elseif isOnline then
 		StateLbl.Text = "Online"
 		StateLbl.TextColor3 = Color3.fromRGB(95, 225, 130)
 		JoinBtn.Text = "Join"
-		JoinBtn.BackgroundColor3 = Color3.fromRGB(45, 175, 95)
+		JoinBtn.BackgroundColor3 = Color3.fromRGB(40, 175, 90)
 		JoinBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		JoinBtn.Active = true
 		JoinBtn.AutoButtonColor = true
 
 		JoinBtn.Activated:Connect(function()
@@ -461,44 +532,64 @@ local function createFriendRow(friendData, orderIndex)
 		StateLbl.Text = "Offline"
 		StateLbl.TextColor3 = Color3.fromRGB(235, 95, 95)
 		JoinBtn.Text = "Offline"
-		JoinBtn.BackgroundColor3 = Color3.fromRGB(58, 58, 66)
-		JoinBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
+		JoinBtn.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+		JoinBtn.TextColor3 = Color3.fromRGB(140, 140, 150)
+		JoinBtn.Active = false
 		JoinBtn.AutoButtonColor = false
 	end
 end
 
-local isScanningFriends = false
+local scanToken = 0
 
 local function scanFriends()
-	if isScanningFriends then return end
-	isScanningFriends = true
+	scanToken += 1
+	local currentToken = scanToken
 	clearFriendRows()
-	FriendInfoLbl.Text = "Đang quét danh sách bạn bè..."
+	FriendInfoLbl.Text = "Đang quét bạn bè..."
+	RefreshFriendBtn.Text = "Đang..."
 
 	task.spawn(function()
 		local allFriends = {}
-		local okPages, pages = pcall(function()
-			return LocalPlayer:GetFriendsAsync()
-		end)
+		local lastErr = nil
 
-		if okPages and pages then
-			while true do
-				for _, item in ipairs(pages:GetCurrentPage()) do
-					table.insert(allFriends, item)
+		for attempt = 1, 2 do
+			if currentToken ~= scanToken then return end
+			allFriends = {}
+			local okPages, pages = pcall(function()
+				return LocalPlayer:GetFriendsAsync()
+			end)
+
+			if okPages and pages then
+				while true do
+					if currentToken ~= scanToken then return end
+					local okCur, pageItems = pcall(function()
+						return pages:GetCurrentPage()
+					end)
+					if okCur and type(pageItems) == "table" then
+						for _, item in ipairs(pageItems) do
+							table.insert(allFriends, item)
+						end
+					end
+					if pages.IsFinished then
+						break
+					end
+					local okNext = pcall(function()
+						pages:AdvanceToNextPageAsync()
+					end)
+					if not okNext then
+						break
+					end
 				end
-				if pages.IsFinished then
-					break
-				end
-				local okNext = pcall(function()
-					pages:AdvanceToNextPageAsync()
-				end)
-				if not okNext then
-					break
-				end
+				lastErr = nil
+				break
+			else
+				lastErr = tostring(pages)
+				task.wait(0.6)
 			end
 		end
 
-		-- Sắp xếp người Online lên đầu danh sách
+		if currentToken ~= scanToken then return end
+
 		table.sort(allFriends, function(a, b)
 			local aOn = (a.IsOnline == true) or (Players:GetPlayerByUserId(a.Id) ~= nil)
 			local bOn = (b.IsOnline == true) or (Players:GetPlayerByUserId(b.Id) ~= nil)
@@ -510,19 +601,22 @@ local function scanFriends()
 
 		local onlineCount = 0
 		for i, fData in ipairs(allFriends) do
+			if type(fData.Id) == "number" then
+	         CachedFriendsById[fData.Id] = fData
+			end
 			if (fData.IsOnline == true) or (Players:GetPlayerByUserId(fData.Id) ~= nil) then
 				onlineCount += 1
 			end
 			createFriendRow(fData, i)
 		end
 
+		RefreshFriendBtn.Text = "Quét lại"
+
 		if #allFriends == 0 then
-			FriendInfoLbl.Text = "Không lấy được danh sách bạn bè."
+			FriendInfoLbl.Text = "Không lấy được danh sách bạn bè (" .. tostring(lastErr or "0 bạn") .. ")"
 		else
 			FriendInfoLbl.Text = "Bạn bè: " .. #allFriends .. " (" .. onlineCount .. " Online)"
 		end
-
-		isScanningFriends = false
 	end)
 end
 
@@ -530,5 +624,4 @@ RefreshFriendBtn.Activated:Connect(function()
 	scanFriends()
 end)
 
--- Tự động quét bạn bè ngay khi mở script
 scanFriends()
