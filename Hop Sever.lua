@@ -1,448 +1,339 @@
---!strict
--- Ultra-Lite FPS & Ping Optimizer + 1-3 Player Low-Load Server Hop Bot
-
+-- MENU BO TRON: FPS/PING BAR + FIX LAG + JOIN SERVER 1 NGUOI
 local Players = game:GetService("Players")
-local TeleportService = game:GetService("TeleportService")
-local HttpService = game:GetService("HttpService")
 local RunService = game:GetService("RunService")
 local Stats = game:GetService("Stats")
-local SoundService = game:GetService("SoundService")
+local HttpService = game:GetService("HttpService")
+local TeleportService = game:GetService("TeleportService")
 local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
+local CoreGui = game:GetService("CoreGui")
 
 local LocalPlayer = Players.LocalPlayer
-local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+local Terrain = Workspace:FindFirstChildOfClass("Terrain")
 
-local CONFIG = {
-	MaxPagesToScan = 25,
-	PageLimit = 100,
-	IdealMaxPlayers = 3,        -- Ưu tiên server chỉ có 1-3 người (ít load nhân vật/skill nhất -> tăng FPS & giảm nghẽn mạng)
-	ClickSoundId = "rbxassetid://9118823101",
-}
-
-type ServerEntry = {
-	id: string,
-	playing: number,
-	maxPlayers: number,
-	ping: number,
-	fps: number,
-	score: number,
-}
-
-local function playClick()
-	if not CONFIG.ClickSoundId or CONFIG.ClickSoundId == "" then
-		return
-	end
-	local sfx = Instance.new("Sound")
-	sfx.SoundId = CONFIG.ClickSoundId
-	sfx.Volume = 0.65
-	sfx.Parent = SoundService
-	sfx:Play()
-	sfx.Ended:Once(function()
-		sfx:Destroy()
+local function getGuiParent()
+	local ok, res = pcall(function()
+		return gethui and gethui() or CoreGui
 	end)
+	if ok and res then
+		return res
+	end
+	return LocalPlayer:WaitForChild("PlayerGui")
 end
 
--- Ép mở khóa FPS nếu executor hỗ trợ & cắt toàn bộ hiệu ứng nặng cho máy yếu
-local function applyPotatoMode()
-	pcall(function()
-		if typeof(setfpscap) == "function" then
-			setfpscap(120)
+-- Xoa menu cu neu chay lai script
+local oldGui = getGuiParent():FindFirstChild("CompactLagHopGui")
+if oldGui then
+	oldGui:Destroy()
+end
+
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "CompactLagHopGui"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = getGuiParent()
+
+local function addCorner(inst, radius)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, radius)
+	c.Parent = inst
+end
+
+local function addStroke(inst, color, thickness)
+	local s = Instance.new("UIStroke")
+	s.Color = color
+	s.Thickness = thickness or 1
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = inst
+end
+
+-- Thanh hien thi FPS va Ping (hien ngay khi bat script)
+local StatsBar = Instance.new("Frame")
+StatsBar.Name = "StatsBar"
+StatsBar.Size = UDim2.new(0, 176, 0, 30)
+StatsBar.Position = UDim2.new(0.5, -88, 0, 10)
+StatsBar.BackgroundColor3 = Color3.fromRGB(16, 18, 24)
+StatsBar.BackgroundTransparency = 0.1
+StatsBar.Active = true
+StatsBar.Draggable = true
+StatsBar.Parent = ScreenGui
+addCorner(StatsBar, 15)
+addStroke(StatsBar, Color3.fromRGB(65, 75, 100), 1)
+
+local StatsLabel = Instance.new("TextLabel")
+StatsLabel.Size = UDim2.new(1, -12, 1, 0)
+StatsLabel.Position = UDim2.new(0, 6, 0, 0)
+StatsLabel.BackgroundTransparency = 1
+StatsLabel.Font = Enum.Font.GothamBold
+StatsLabel.TextSize = 12
+StatsLabel.TextColor3 = Color3.fromRGB(255, 220, 80)
+StatsLabel.Text = "FPS: -- | Ping: -- ms"
+StatsLabel.Parent = StatsBar
+
+-- Menu chinh bo tron 2 nut bam
+local MainMenu = Instance.new("Frame")
+MainMenu.Name = "MainMenu"
+MainMenu.Size = UDim2.new(0, 214, 0, 96)
+MainMenu.Position = UDim2.new(0.5, -107, 0, 48)
+MainMenu.BackgroundColor3 = Color3.fromRGB(20, 23, 30)
+MainMenu.BackgroundTransparency = 0.08
+MainMenu.Active = true
+MainMenu.Draggable = true
+MainMenu.Parent = ScreenGui
+addCorner(MainMenu, 16)
+addStroke(MainMenu, Color3.fromRGB(55, 65, 90), 1)
+
+local TitleLabel = Instance.new("TextLabel")
+TitleLabel.Size = UDim2.new(1, -16, 0, 24)
+TitleLabel.Position = UDim2.new(0, 8, 0, 6)
+TitleLabel.BackgroundTransparency = 1
+TitleLabel.Font = Enum.Font.GothamBold
+TitleLabel.TextSize = 13
+TitleLabel.TextColor3 = Color3.fromRGB(235, 240, 250)
+TitleLabel.Text = "LAG & SERVER HOP"
+TitleLabel.Parent = MainMenu
+
+local FixLagBtn = Instance.new("TextButton")
+FixLagBtn.Name = "FixLagBtn"
+FixLagBtn.Size = UDim2.new(0, 94, 0, 48)
+FixLagBtn.Position = UDim2.new(0, 10, 0, 36)
+FixLagBtn.BackgroundColor3 = Color3.fromRGB(36, 125, 90)
+FixLagBtn.Font = Enum.Font.GothamBold
+FixLagBtn.TextSize = 12
+FixLagBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+FixLagBtn.Text = "FIX LAG"
+FixLagBtn.Parent = MainMenu
+addCorner(FixLagBtn, 12)
+
+local HopBtn = Instance.new("TextButton")
+HopBtn.Name = "HopBtn"
+HopBtn.Size = UDim2.new(0, 94, 0, 48)
+HopBtn.Position = UDim2.new(0, 110, 0, 36)
+HopBtn.BackgroundColor3 = Color3.fromRGB(45, 95, 185)
+HopBtn.Font = Enum.Font.GothamBold
+HopBtn.TextSize = 12
+HopBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+HopBtn.Text = "SERVER 1P\nPING THAP"
+HopBtn.Parent = MainMenu
+addCorner(HopBtn, 12)
+
+-- Cap nhat FPS va Ping thoi gian thuc
+local frameCount = 0
+local elapsedTime = 0
+local currentFps = 0
+
+RunService.RenderStepped:Connect(function(dt)
+	frameCount += 1
+	elapsedTime += dt
+	if elapsedTime >= 0.5 then
+		currentFps = math.round(frameCount / elapsedTime)
+		frameCount = 0
+		elapsedTime = 0
+
+		local pingMs = 0
+		pcall(function()
+			pingMs = math.round(Stats.Network.ServerStatsItem["Data Ping"]:GetValue())
+		end)
+
+		StatsLabel.Text = string.format("FPS: %d | Ping: %d ms", currentFps, pingMs)
+		if currentFps >= 30 then
+			StatsLabel.TextColor3 = Color3.fromRGB(110, 235, 145)
+		elseif currentFps >= 18 then
+			StatsLabel.TextColor3 = Color3.fromRGB(255, 220, 80)
+		else
+			StatsLabel.TextColor3 = Color3.fromRGB(255, 95, 95)
 		end
-	end)
+	end
+end)
+
+-- Kiem tra vat the co thuoc nhan vat nguoi choi hoac model co Humanoid
+local function isProtectedCharacter(obj)
+	for _, plr in ipairs(Players:GetPlayers()) do
+		local char = plr.Character
+		if char and (obj == char or obj:IsDescendantOf(char)) then
+			return true
+		end
+	end
+
+	local cur = obj
+	while cur and cur ~= Workspace do
+		if cur:IsA("Model") and cur:FindFirstChildOfClass("Humanoid") then
+			return true
+		end
+		cur = cur.Parent
+	end
+
+	return false
+end
+
+local function optimizeMapObject(obj)
+	if not obj or not obj.Parent or isProtectedCharacter(obj) then
+		return
+	end
+
+	if obj:IsA("BasePart") then
+		obj.Material = Enum.Material.SmoothPlastic
+		obj.Reflectance = 0
+		obj.CastShadow = false
+	end
+
+	if obj:IsA("MeshPart") then
+		obj.TextureID = ""
+		obj.RenderFidelity = Enum.RenderFidelity.Performance
+	elseif obj:IsA("SpecialMesh") then
+		obj.TextureId = ""
+	elseif obj:IsA("Decal") or obj:IsA("Texture") or obj:IsA("SurfaceAppearance") then
+		obj:Destroy()
+	elseif obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") or obj:IsA("Fire") or obj:IsA("Smoke") or obj:IsA("Sparkles") then
+		obj.Enabled = false
+		obj:Destroy()
+	elseif obj:IsA("Sound") then
+		obj.Volume = 0
+	end
+end
+
+local lagFixed = false
+local watcherConn = nil
+
+FixLagBtn.MouseButton1Click:Connect(function()
+	if lagFixed then
+		FixLagBtn.Text = "DA BAT FIX"
+		return
+	end
+	lagFixed = true
+	FixLagBtn.Text = "DANG FIX..."
+	FixLagBtn.BackgroundColor3 = Color3.fromRGB(25, 95, 68)
 
 	pcall(function()
 		settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
 		settings().Rendering.MeshPartDetailLevel = Enum.MeshPartDetailLevel.Level01
 	end)
 
-	pcall(function()
-		Lighting.GlobalShadows = false
-		Lighting.FogEnd = 9e9
-		Lighting.Brightness = 1
-		for _, v in ipairs(Lighting:GetChildren()) do
-			if v:IsA("PostEffect") or v:IsA("Atmosphere") or v:IsA("Sky") or v:IsA("Clouds") then
-				if v:IsA("PostEffect") or v:IsA("Atmosphere") then
-					v.Enabled = false
-				else
-					v:Destroy()
-				end
-			end
-		end
-	end)
+	Lighting.GlobalShadows = false
+	Lighting.FogEnd = 9e9
+	Lighting.Brightness = 1
+	Lighting.EnvironmentDiffuseScale = 0
+	Lighting.EnvironmentSpecularScale = 0
 
-	local terrain = Workspace:FindFirstChildOfClass("Terrain")
-	if terrain then
-		pcall(function()
-			terrain.WaterWaveSize = 0
-			terrain.WaterWaveSpeed = 0
-			terrain.WaterReflectance = 0
-			terrain.WaterTransparency = 0
-			terrain.Decoration = false
-		end)
+	for _, v in ipairs(Lighting:GetDescendants()) do
+		if v:IsA("PostEffect") or v:IsA("Sky") or v:IsA("Atmosphere") or v:IsA("Clouds") then
+			pcall(function() v:Destroy() end)
+		end
 	end
 
-	local function stripInstance(inst: Instance)
-		if inst:IsA("ParticleEmitter") or inst:IsA("Trail") or inst:IsA("Beam") or inst:IsA("Fire") or inst:IsA("Smoke") or inst:IsA("Sparkles") then
-			inst.Enabled = false
-		elseif inst:IsA("Decal") or inst:IsA("Texture") then
-			inst.Transparency = 1
-		elseif inst:IsA("BasePart") then
-			inst.Material = Enum.Material.SmoothPlastic
-			inst.Reflectance = 0
-			inst.CastShadow = false
-		end
+	if Terrain then
+		Terrain.WaterWaveSize = 0
+		Terrain.WaterWaveSpeed = 0
+		Terrain.WaterReflectance = 0
+		Terrain.WaterTransparency = 0.5
+		Terrain.Decoration = false
 	end
 
 	task.spawn(function()
-		local count = 0
-		for _, inst in ipairs(Workspace:GetDescendants()) do
-			stripInstance(inst)
-			count += 1
-			if count % 400 == 0 then
-				task.wait() -- Tránh đứng máy lúc mới bật script
+		local items = Workspace:GetDescendants()
+		for i = 1, #items do
+			pcall(optimizeMapObject, items[i])
+			if i % 250 == 0 then
+				task.wait()
 			end
 		end
+		FixLagBtn.Text = "FIX LAG: ON"
 	end)
 
-	Workspace.DescendantAdded:Connect(function(inst: Instance)
-		stripInstance(inst)
-	end)
-end
-
-local function createDetachedStatsGui(): TextLabel
-	local existing = PlayerGui:FindFirstChild("AxiomDetachedStatsGui")
-	if existing then
-		existing:Destroy()
+	if not watcherConn then
+		watcherConn = Workspace.DescendantAdded:Connect(function(obj)
+			task.delay(0.15, function()
+				pcall(optimizeMapObject, obj)
+			end)
+		end)
 	end
 
-	local statsGui = Instance.new("ScreenGui")
-	statsGui.Name = "AxiomDetachedStatsGui"
-	statsGui.ResetOnSpawn = false
-	statsGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-	statsGui.Parent = PlayerGui
-
-	local bar = Instance.new("Frame")
-	bar.Name = "DetachedFpsPingBar"
-	bar.AnchorPoint = Vector2.new(0.5, 0)
-	bar.Position = UDim2.new(0.5, 0, 0.08, 0)
-	bar.Size = UDim2.fromOffset(196, 28)
-	bar.BackgroundColor3 = Color3.fromRGB(16, 18, 24)
-	bar.BorderSizePixel = 0
-	bar.Active = true
-	bar.Draggable = true
-	bar.Parent = statsGui
-
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(1, 0)
-	corner.Parent = bar
-
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = Color3.fromRGB(255, 210, 48)
-	stroke.Thickness = 1.5
-	stroke.Parent = bar
-
-	local label = Instance.new("TextLabel")
-	label.Name = "StatsLabel"
-	label.Size = UDim2.fromScale(1, 1)
-	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.GothamBlack
-	label.Text = "FPS: --  |  PING: -- MS"
-	label.TextColor3 = Color3.fromRGB(235, 240, 255)
-	label.TextSize = 11
-	label.Parent = bar
-
-	return label
-end
-
-local function createHopMenuGui(): (TextButton, TextButton, TextLabel)
-	local existing = PlayerGui:FindFirstChild("AxiomServerHopGui")
-	if existing then
-		existing:Destroy()
+	if setfpscap then
+		pcall(function() setfpscap(60) end)
 	end
+end)
 
-	local hopGui = Instance.new("ScreenGui")
-	hopGui.Name = "AxiomServerHopGui"
-	hopGui.ResetOnSpawn = false
-	hopGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-	hopGui.Parent = PlayerGui
-
-	local card = Instance.new("Frame")
-	card.Name = "MainMenu"
-	card.AnchorPoint = Vector2.new(0.5, 0.5)
-	card.Position = UDim2.fromScale(0.5, 0.5)
-	card.Size = UDim2.fromOffset(304, 198)
-	card.BackgroundColor3 = Color3.fromRGB(16, 18, 24)
-	card.BorderSizePixel = 0
-	card.Active = true
-	card.Draggable = true
-	card.Parent = hopGui
-
-	local cardCorner = Instance.new("UICorner")
-	cardCorner.CornerRadius = UDim.new(0, 18)
-	cardCorner.Parent = card
-
-	local cardStroke = Instance.new("UIStroke")
-	cardStroke.Color = Color3.fromRGB(255, 210, 48)
-	cardStroke.Thickness = 2
-	cardStroke.Parent = card
-
-	local titleLabel = Instance.new("TextLabel")
-	titleLabel.Name = "Header"
-	titleLabel.AnchorPoint = Vector2.new(0.5, 0)
-	titleLabel.Position = UDim2.new(0.5, 0, 0.08, 0)
-	titleLabel.Size = UDim2.new(0.92, 0, 0, 22)
-	titleLabel.BackgroundTransparency = 1
-	titleLabel.Font = Enum.Font.GothamBlack
-	titleLabel.Text = "POTATO FPS + EMPTY SERVER HOP"
-	titleLabel.TextColor3 = Color3.fromRGB(255, 210, 48)
-	titleLabel.TextSize = 13
-	titleLabel.Parent = card
-
-	local hopButton = Instance.new("TextButton")
-	hopButton.Name = "HopButton"
-	hopButton.AnchorPoint = Vector2.new(0.5, 0)
-	hopButton.Position = UDim2.new(0.5, 0, 0.25, 0)
-	hopButton.Size = UDim2.fromOffset(236, 42)
-	hopButton.BackgroundColor3 = Color3.fromRGB(255, 210, 48)
-	hopButton.BorderSizePixel = 0
-	hopButton.AutoButtonColor = true
-	hopButton.Font = Enum.Font.GothamBlack
-	hopButton.Text = "HOP 1-3 PLAYER SERVER"
-	hopButton.TextColor3 = Color3.fromRGB(16, 18, 24)
-	hopButton.TextSize = 13
-	hopButton.Parent = card
-
-	local btnCorner = Instance.new("UICorner")
-	btnCorner.CornerRadius = UDim.new(0, 12)
-	btnCorner.Parent = hopButton
-
-	-- Nút tắt render 3D khi treo máy (giảm tải GPU/CPU tối đa)
-	local blackScreenBtn = Instance.new("TextButton")
-	blackScreenBtn.Name = "AfkRenderToggle"
-	blackScreenBtn.AnchorPoint = Vector2.new(0.5, 0)
-	blackScreenBtn.Position = UDim2.new(0.5, 0, 0.53, 0)
-	blackScreenBtn.Size = UDim2.fromOffset(236, 34)
-	blackScreenBtn.BackgroundColor3 = Color3.fromRGB(32, 37, 50)
-	blackScreenBtn.BorderSizePixel = 0
-	blackScreenBtn.AutoButtonColor = true
-	blackScreenBtn.Font = Enum.Font.GothamBold
-	blackScreenBtn.Text = "AFK 3D RENDER: ON"
-	blackScreenBtn.TextColor3 = Color3.fromRGB(220, 226, 240)
-	blackScreenBtn.TextSize = 11
-	blackScreenBtn.Parent = card
-
-	local blackCorner = Instance.new("UICorner")
-	blackCorner.CornerRadius = UDim.new(0, 10)
-	blackCorner.Parent = blackScreenBtn
-
-	local statusLabel = Instance.new("TextLabel")
-	statusLabel.Name = "StatusLabel"
-	statusLabel.AnchorPoint = Vector2.new(0.5, 1)
-	statusLabel.Position = UDim2.new(0.5, 0, 0.94, 0)
-	statusLabel.Size = UDim2.new(0.94, 0, 0, 20)
-	statusLabel.BackgroundTransparency = 1
-	statusLabel.Font = Enum.Font.GothamBold
-	statusLabel.Text = "POTATO MODE ACTIVE | READY"
-	statusLabel.TextColor3 = Color3.fromRGB(175, 182, 200)
-	statusLabel.TextSize = 10
-	statusLabel.Parent = card
-
-	return hopButton, blackScreenBtn, statusLabel
-end
-
-local function getCurrentPingMs(): number
-	local ok, ping = pcall(function()
-		local net = Stats:FindFirstChild("Network")
-		local serverStats = net and net:FindFirstChild("ServerStatsItem")
-		local dataPing = serverStats and serverStats:FindFirstChild("Data Ping")
-		return dataPing and (dataPing :: any):GetValue() or 0
-	end)
-	return ok and tonumber(ping) or 0
-end
-
-local function fetchServerPage(placeId: number, cursor: string?): ({ any }, string?)
-	local cursorParam = (cursor and cursor ~= "") and ("&cursor=" .. HttpService:UrlEncode(cursor)) or ""
+-- Tim va vao server it nguoi (uu tien 1 nguoi) va ping thap
+local hopping = false
+local function requestServers(cursor)
 	local url = string.format(
-		"https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&excludeFullGames=true&limit=%d%s",
-		placeId,
-		CONFIG.PageLimit,
-		cursorParam
+		"https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=Asc&limit=100%s",
+		game.PlaceId,
+		cursor and ("&cursor=" .. HttpService:UrlEncode(cursor)) or ""
 	)
-
-	local ok, response = pcall(function()
-		return game:HttpGet(url)
-	end)
-	if not ok or typeof(response) ~= "string" then
-		return {}, nil
-	end
-
-	local decodedOk, decoded = pcall(function()
-		return HttpService:JSONDecode(response)
-	end)
-	if not decodedOk or typeof(decoded) ~= "table" or typeof(decoded.data) ~= "table" then
-		return {}, nil
-	end
-
-	local nextCursor: string? = if typeof(decoded.nextPageCursor) == "string" then decoded.nextPageCursor else nil
-	return decoded.data, nextCursor
+	local raw = game:HttpGet(url)
+	return HttpService:JSONDecode(raw)
 end
 
-local function evaluateServer(raw: any): ServerEntry?
-	if typeof(raw) ~= "table" or typeof(raw.id) ~= "string" then
-		return nil
-	end
-	if raw.id == game.JobId then
-		return nil
-	end
-
-	local playing = tonumber(raw.playing) or 0
-	local maxPlayers = tonumber(raw.maxPlayers) or 1
-	if maxPlayers <= 0 or playing >= maxPlayers then
-		return nil
-	end
-
-	local ping = tonumber(raw.ping) or 999
-	local fps = tonumber(raw.fps) or 0
-
-	-- Ưu tiên tuyệt đối server cực vắng (1-3 người) + ping thấp nhất có thể
-	local lowPlayerBonus = math.max(0, (6 - playing)) * 95
-	local pingScore = math.clamp(250 - ping, -250, 250) * 2.5
-	local fpsScore = math.clamp(fps, 0, 240) * 1.5
-	local score = lowPlayerBonus + pingScore + fpsScore
-
-	return {
-		id = raw.id,
-		playing = playing,
-		maxPlayers = maxPlayers,
-		ping = ping,
-		fps = fps,
-		score = score,
-	}
-end
-
-local function botScanAllServers(statusLabel: TextLabel): (ServerEntry?, number)
-	local placeId = game.PlaceId
-	local cursor: string? = nil
-	local bestOverall: ServerEntry? = nil
-	local totalScanned = 0
-
-	for pageIndex = 1, CONFIG.MaxPagesToScan do
-		statusLabel.Text = string.format("SCANNING PAGE %d/%d (%d SRV)...", pageIndex, CONFIG.MaxPagesToScan, totalScanned)
-		local page, nextCursor = fetchServerPage(placeId, cursor)
-		if #page == 0 then
-			break
-		end
-
-		for _, item in ipairs(page) do
-			totalScanned += 1
-			local entry = evaluateServer(item)
-			if entry and (not bestOverall or entry.score > bestOverall.score) then
-				bestOverall = entry
-			end
-		end
-
-		-- Dừng sớm nếu đã tìm thấy server siêu ngon (1-2 người & ping dưới 95ms)
-		if bestOverall and bestOverall.playing <= 2 and bestOverall.ping <= 95 then
-			break
-		end
-
-		if not nextCursor or nextCursor == "" then
-			break
-		end
-		cursor = nextCursor
-		task.wait(0.1)
-	end
-
-	return bestOverall, totalScanned
-end
-
-applyPotatoMode()
-local statsLabel = createDetachedStatsGui()
-local hopButton, blackScreenBtn, statusLabel = createHopMenuGui()
-local busy = false
-local renderEnabled = true
-
-blackScreenBtn.MouseButton1Click:Connect(function()
-	playClick()
-	renderEnabled = not renderEnabled
-	RunService:Set3dRenderingEnabled(renderEnabled)
-	if renderEnabled then
-		blackScreenBtn.Text = "AFK 3D RENDER: ON"
-		blackScreenBtn.BackgroundColor3 = Color3.fromRGB(32, 37, 50)
-	else
-		blackScreenBtn.Text = "AFK 3D RENDER: OFF (MAX FPS)"
-		blackScreenBtn.BackgroundColor3 = Color3.fromRGB(46, 125, 75)
-	end
-end)
-
-task.spawn(function()
-	local frameCount = 0
-	local elapsed = 0
-
-	RunService.RenderStepped:Connect(function(dt: number)
-		frameCount += 1
-		elapsed += dt
-		if elapsed >= 0.5 then
-			local fps = math.round(frameCount / elapsed)
-			local ping = math.round(getCurrentPingMs())
-			statsLabel.Text = string.format("FPS: %d  |  PING: %d MS", fps, ping)
-
-			if ping <= 100 and fps >= 50 then
-				statsLabel.TextColor3 = Color3.fromRGB(95, 235, 135)
-			elseif ping <= 180 and fps >= 30 then
-				statsLabel.TextColor3 = Color3.fromRGB(255, 210, 48)
-			else
-				statsLabel.TextColor3 = Color3.fromRGB(255, 95, 95)
-			end
-
-			frameCount = 0
-			elapsed = 0
-		end
-	end)
-end)
-
-TeleportService.TeleportInitFailed:Connect(function(_, result, message)
-	busy = false
-	hopButton.Text = "HOP 1-3 PLAYER SERVER"
-	statusLabel.Text = "TP FAILED: " .. tostring(result.Name) .. (message ~= "" and (" (" .. message .. ")") or "")
-end)
-
-hopButton.MouseButton1Click:Connect(function()
-	playClick()
-	if busy then
+HopBtn.MouseButton1Click:Connect(function()
+	if hopping then
 		return
 	end
-
-	busy = true
-	hopButton.Text = "BOT SCANNING..."
+	hopping = true
+	HopBtn.Text = "DANG TIM..."
+	HopBtn.BackgroundColor3 = Color3.fromRGB(165, 115, 25)
 
 	task.spawn(function()
-		local best, scannedCount = botScanAllServers(statusLabel)
-		if not best then
-			busy = false
-			hopButton.Text = "HOP 1-3 PLAYER SERVER"
-			statusLabel.Text = string.format("SCANNED %d SRV | NONE FOUND", scannedCount)
-			return
+		local candidates = {}
+		local cursor = nil
+
+		for _ = 1, 5 do
+			local ok, data = pcall(function()
+				return requestServers(cursor)
+			end)
+			if not ok or type(data) ~= "table" or type(data.data) ~= "table" then
+				break
+			end
+
+			for _, srv in ipairs(data.data) do
+				local playing = srv.playing or 999
+				local maxPlayers = srv.maxPlayers or 1
+				if srv.id ~= game.JobId and playing < maxPlayers then
+					table.insert(candidates, {
+						id = srv.id,
+						playing = playing,
+						ping = srv.ping or 9999
+					})
+				end
+			end
+
+			if data.nextPageCursor then
+				cursor = data.nextPageCursor
+			else
+				break
+			end
 		end
 
-		statusLabel.Text = string.format(
-			"JOINING | %d/%d PLR | PING:%dms | FPS:%d",
-			best.playing,
-			best.maxPlayers,
-			math.round(best.ping),
-			math.round(best.fps)
-		)
-
-		local ok, err = pcall(function()
-			TeleportService:TeleportToPlaceInstance(game.PlaceId, best.id, LocalPlayer)
+		-- Uu tien server 1 nguoi (hoac it nguoi nhat), sau do uu tien ping thap nhat
+		table.sort(candidates, function(a, b)
+			local aOne = (a.playing == 1) and 0 or 1
+			local bOne = (b.playing == 1) and 0 or 1
+			if aOne ~= bOne then
+				return aOne < bOne
+			end
+			if a.playing ~= b.playing then
+				return a.playing < b.playing
+			end
+			return a.ping < b.ping
 		end)
 
-		if not ok then
-			busy = false
-			hopButton.Text = "HOP 1-3 PLAYER SERVER"
-			statusLabel.Text = "ERR: " .. tostring(err)
+		local target = candidates[1]
+		if target then
+			HopBtn.Text = string.format("VAO (%dp|%dms)", target.playing, target.ping)
+			local okTp = pcall(function()
+				TeleportService:TeleportToPlaceInstance(game.PlaceId, target.id, LocalPlayer)
+			end)
+			if not okTp then
+				HopBtn.Text = "THU LAI..."
+				hopping = false
+				HopBtn.BackgroundColor3 = Color3.fromRGB(45, 95, 185)
+			end
+		else
+			HopBtn.Text = "KHONG CO SV"
+			task.wait(2)
+			HopBtn.Text = "SERVER 1P\nPING THAP"
+			hopping = false
+			HopBtn.BackgroundColor3 = Color3.fromRGB(45, 95, 185)
 		end
 	end)
 end)
-	
