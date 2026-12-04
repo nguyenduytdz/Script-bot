@@ -1,4 +1,5 @@
 local Players = game:GetService("Players")
+local HttpService = game:GetService("HttpService")
 
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
@@ -10,13 +11,13 @@ end
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "ProfileLookupUI"
 ScreenGui.ResetOnSpawn = false
-ScreenGui.DisplayOrder = 999
+ScreenGui.DisplayOrder = 9999
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 ScreenGui.Parent = PlayerGui
 
 local MainFrame = Instance.new("Frame")
-MainFrame.Size = UDim2.new(0, 300, 0, 220)
-MainFrame.Position = UDim2.new(0.5, -150, 0.5, -110)
+MainFrame.Size = UDim2.new(0, 300, 0, 225)
+MainFrame.Position = UDim2.new(0.5, -150, 0.5, -112)
 MainFrame.BackgroundColor3 = Color3.fromRGB(22, 22, 26)
 MainFrame.BorderSizePixel = 0
 MainFrame.Active = true
@@ -46,7 +47,7 @@ CloseBtn.TextSize = 13
 CloseBtn.Parent = MainFrame
 Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 6)
 
-CloseBtn.MouseButton1Click:Connect(function()
+CloseBtn.Activated:Connect(function()
 	ScreenGui:Destroy()
 end)
 
@@ -54,7 +55,7 @@ local InputBox = Instance.new("TextBox")
 InputBox.Size = UDim2.new(1, -86, 0, 32)
 InputBox.Position = UDim2.new(0, 10, 0, 38)
 InputBox.BackgroundColor3 = Color3.fromRGB(34, 34, 40)
-InputBox.PlaceholderText = "Nhập đúng @username..."
+InputBox.PlaceholderText = "Nhập @username (vd: builderman)"
 InputBox.PlaceholderColor3 = Color3.fromRGB(145, 145, 155)
 InputBox.Text = ""
 InputBox.TextColor3 = Color3.fromRGB(255, 255, 255)
@@ -76,7 +77,7 @@ SearchBtn.Parent = MainFrame
 Instance.new("UICorner", SearchBtn).CornerRadius = UDim.new(0, 6)
 
 local CardFrame = Instance.new("Frame")
-CardFrame.Size = UDim2.new(1, -20, 0, 130)
+CardFrame.Size = UDim2.new(1, -20, 0, 135)
 CardFrame.Position = UDim2.new(0, 10, 0, 78)
 CardFrame.BackgroundColor3 = Color3.fromRGB(30, 30, 36)
 CardFrame.Parent = MainFrame
@@ -125,10 +126,10 @@ UserIdLbl.TextXAlignment = Enum.TextXAlignment.Left
 UserIdLbl.Parent = CardFrame
 
 local StatusLbl = Instance.new("TextLabel")
-StatusLbl.Size = UDim2.new(1, -124, 0, 38)
+StatusLbl.Size = UDim2.new(1, -124, 0, 42)
 StatusLbl.Position = UDim2.new(0, 116, 0, 74)
 StatusLbl.BackgroundTransparency = 1
-StatusLbl.Text = "Trạng thái: Chờ nhập tên"
+StatusLbl.Text = "Trạng thái: Chờ nhập @username"
 StatusLbl.TextColor3 = Color3.fromRGB(150, 210, 255)
 StatusLbl.Font = Enum.Font.Gotham
 StatusLbl.TextSize = 11
@@ -138,11 +139,40 @@ StatusLbl.TextYAlignment = Enum.TextYAlignment.Top
 StatusLbl.Parent = CardFrame
 
 local function cleanUsername(raw)
-	local s = string.gsub(raw or "", "^%s*(.-)%s*$", "%1")
-	if string.sub(s, 1, 1) == "@" then
-		s = string.sub(s, 2)
-	end
+	local s = tostring(raw or "")
+	-- Xóa ký tự điều khiển, khoảng trắng đầu/cuối và dấu @
+	s = string.gsub(s, "[%c%s]", "")
+	s = string.gsub(s, "^@+", "")
 	return s
+end
+
+local function fetchUserIdViaHttp(username)
+	local reqFn = (syn and syn.request) or request or http_request
+	if type(reqFn) == "function" then
+		local okReq, res = pcall(function()
+			return reqFn({
+				Url = "https://users.roblox.com/v1/usernames/users",
+				Method = "POST",
+				Headers = {
+					["Content-Type"] = "application/json",
+					["Accept"] = "application/json"
+				},
+				Body = HttpService:JSONEncode({
+					usernames = { username },
+					excludeBannedUsers = false
+				})
+			})
+		end)
+		if okReq and res and res.Body then
+			local okDec, decoded = pcall(function()
+				return HttpService:JSONDecode(res.Body)
+			end)
+			if okDec and decoded and decoded.data and decoded.data[1] and decoded.data[1].id then
+				return decoded.data[1].id, decoded.data[1].name, decoded.data[1].displayName
+			end
+		end
+	end
+	return nil
 end
 
 local isSearching = false
@@ -151,58 +181,85 @@ local function lookupUser(rawInput)
 	if isSearching then return end
 	local username = cleanUsername(rawInput)
 	if username == "" then
-		StatusLbl.Text = "Lỗi: Chưa nhập @username"
+		StatusLbl.TextColor3 = Color3.fromRGB(235, 95, 95)
+		StatusLbl.Text = "Vui lòng nhập @username"
 		return
 	end
 
 	isSearching = true
 	AvatarImg.Image = ""
 	StatusLbl.TextColor3 = Color3.fromRGB(255, 220, 60)
-	StatusLbl.Text = "Đang tìm UserId cho @" .. username .. "..."
+	StatusLbl.Text = "Đang tìm @" .. username .. "..."
 
 	task.spawn(function()
-		local okId, userId = pcall(function()
+		local userId = nil
+		local resolvedName = username
+		local displayName = username
+
+		-- 1. Thử API chuẩn của Roblox
+		local okId, idRes = pcall(function()
 			return Players:GetUserIdFromNameAsync(username)
 		end)
+		if okId and type(idRes) == "number" and idRes > 0 then
+			userId = idRes
+		end
 
-		if not okId then
-			DisplayNameLbl.Text = "Lỗi gọi API"
+		-- 2. Dự phòng HTTP nếu API chuẩn bị chặn hoặc lỗi
+		if not userId then
+			local httpId, httpName, httpDisp = fetchUserIdViaHttp(username)
+			if type(httpId) == "number" and httpId > 0 then
+				userId = httpId
+				if httpName then resolvedName = httpName end
+				if httpDisp then displayName = httpDisp end
+			end
+		end
+
+		-- 3. Dự phòng tìm trong danh sách người chơi của server hiện tại
+		if not userId then
+			local lowerTarget = string.lower(username)
+			for _, plr in ipairs(Players:GetPlayers()) do
+				if string.lower(plr.Name) == lowerTarget or string.lower(plr.DisplayName) == lowerTarget then
+					userId = plr.UserId
+					resolvedName = plr.Name
+					displayName = plr.DisplayName
+					break
+				end
+			end
+		end
+
+		if not userId then
+			DisplayNameLbl.Text = "Không tìm thấy"
 			HandleLbl.Text = "@" .. username
 			UserIdLbl.Text = "UserId: ---"
 			StatusLbl.TextColor3 = Color3.fromRGB(235, 95, 95)
-			StatusLbl.Text = "GetUserIdFromNameAsync lỗi: " .. tostring(userId)
+			StatusLbl.Text = "Không lấy được UserId (kiểm tra lại @username hoặc mạng)"
 			isSearching = false
 			return
 		end
 
-		if type(userId) ~= "number" or userId <= 0 then
-			DisplayNameLbl.Text = "Không tìm thấy"
-			HandleLbl.Text = "@" .. username
-			UserIdLbl.Text = "UserId: 0"
-			StatusLbl.TextColor3 = Color3.fromRGB(235, 95, 95)
-			StatusLbl.Text = "Không có tài khoản với @username này"
-			isSearching = false
-			return
-		end
-
-		local resolvedName = username
 		local okName, fetchedName = pcall(function()
 			return Players:GetNameFromUserIdAsync(userId)
 		end)
 		if okName and type(fetchedName) == "string" and fetchedName ~= "" then
 			resolvedName = fetchedName
+			if displayName == username then
+				displayName = fetchedName
+			end
 		end
 
-		local displayName = resolvedName
 		local plrInServer = Players:GetPlayerByUserId(userId)
 		if plrInServer then
 			displayName = plrInServer.DisplayName
+			resolvedName = plrInServer.Name
 		end
 
 		DisplayNameLbl.Text = displayName
 		HandleLbl.Text = "@" .. resolvedName
 		UserIdLbl.Text = "UserId: " .. tostring(userId)
-		StatusLbl.Text = "Đang tải ảnh avatar..."
+
+		-- Tải ảnh avatar, có dự phòng rbxthumb:// nếu GetUserThumbnailAsync lỗi
+		local fallbackThumb = "rbxthumb://type=AvatarHeadShot&id=" .. tostring(userId) .. "&w=150&h=150"
+		AvatarImg.Image = fallbackThumb
 
 		local okThumb, thumbUrl = pcall(function()
 			return Players:GetUserThumbnailAsync(
@@ -211,21 +268,17 @@ local function lookupUser(rawInput)
 				Enum.ThumbnailSize.Size150x150
 			)
 		end)
-
 		if okThumb and type(thumbUrl) == "string" and thumbUrl ~= "" then
 			AvatarImg.Image = thumbUrl
-			StatusLbl.TextColor3 = Color3.fromRGB(95, 225, 130)
-			StatusLbl.Text = plrInServer and "Đang ở cùng server này" or "Đã tải xong profile & avatar"
-		else
-			StatusLbl.TextColor3 = Color3.fromRGB(235, 150, 70)
-			StatusLbl.Text = "Đã lấy tên/ID nhưng lỗi tải ảnh: " .. tostring(thumbUrl)
 		end
 
+		StatusLbl.TextColor3 = Color3.fromRGB(95, 225, 130)
+		StatusLbl.Text = plrInServer and "Đang ở cùng server này" or "Đã hiện profile & avatar"
 		isSearching = false
 	end)
 end
 
-SearchBtn.MouseButton1Click:Connect(function()
+SearchBtn.Activated:Connect(function()
 	lookupUser(InputBox.Text)
 end)
 
