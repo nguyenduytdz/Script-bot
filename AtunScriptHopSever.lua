@@ -1,10 +1,10 @@
 local Players = game:GetService("Players")
+local HttpService = game:GetService("HttpService")
 local TeleportService = game:GetService("TeleportService")
 
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
--- Xóa UI cũ nếu chạy lại script trong cùng server
 for _, gui in ipairs(PlayerGui:GetChildren()) do
 	if gui.Name == "ProfileAndFriendUI" then
 		gui:Destroy()
@@ -54,7 +54,6 @@ CloseBtn.Activated:Connect(function()
 	ScreenGui:Destroy()
 end)
 
--- 2 Tab
 local TabBar = Instance.new("Frame")
 TabBar.Size = UDim2.new(1, -20, 0, 28)
 TabBar.Position = UDim2.new(0, 10, 0, 32)
@@ -171,7 +170,7 @@ ProfileJoinBtn.Size = UDim2.new(1, -114, 0, 30)
 ProfileJoinBtn.Position = UDim2.new(0, 108, 1, -38)
 ProfileJoinBtn.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
 ProfileJoinBtn.Text = "JOIN (OFFLINE)"
-ProfileJoinBtn.TextColor3 = Color3.fromRGB(150, 150, 160)
+ProfileJoinBtn.TextColor3 = Color3.fromRGB(140, 140, 150)
 ProfileJoinBtn.Font = Enum.Font.GothamBold
 ProfileJoinBtn.TextSize = 11
 ProfileJoinBtn.Active = false
@@ -242,7 +241,6 @@ ListLayout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
 	FriendScroll.CanvasSize = UDim2.new(0, 0, 0, ListLayout.AbsoluteContentSize.Y + 14)
 end)
 
--- Chuyển tab
 local function switchTab(isProfile)
 	ProfilePage.Visible = isProfile
 	FriendPage.Visible = not isProfile
@@ -267,7 +265,6 @@ FriendTabBtn.Activated:Connect(function()
 	switchTab(false)
 end)
 
--- Hàm tiện ích
 local function cleanUsername(raw)
 	local s = tostring(raw or "")
 	s = string.gsub(s, "[%c%s]", "")
@@ -297,7 +294,7 @@ local function setProfileJoinState(canJoin, textLabel)
 	end
 end
 
--- Logic Tab Profile
+-- ==================== LOGIC PROFILE ====================
 local SelectedProfileTarget = nil
 local isSearching = false
 
@@ -428,7 +425,7 @@ InputBox.FocusLost:Connect(function(enterPressed)
 	end
 end)
 
--- Logic Tab Friend
+-- ==================== LOGIC FRIEND ====================
 local function clearFriendRows()
 	for _, child in ipairs(FriendScroll:GetChildren()) do
 		if child:IsA("Frame") then
@@ -437,12 +434,76 @@ local function clearFriendRows()
 	end
 end
 
+local function fetchFriendsViaHttp(userId)
+	local reqFn = (syn and syn.request) or request or http_request
+	if type(reqFn) ~= "function" then
+		return nil, "Executor không hỗ trợ HTTP request"
+	end
+
+	local okReq, res = pcall(function()
+		return reqFn({
+			Url = "https://friends.roblox.com/v1/users/" .. tostring(userId) .. "/friends",
+			Method = "GET",
+			Headers = {
+				["Accept"] = "application/json"
+			}
+		})
+	end)
+
+	if not okReq or not res or not res.Body then
+		return nil, "HTTP lỗi: " .. tostring(res)
+	end
+
+	local okDec, decoded = pcall(function()
+		return HttpService:JSONDecode(res.Body)
+	end)
+
+	if not okDec or type(decoded) ~= "table" or type(decoded.data) ~= "table" then
+		return nil, "Không đọc được dữ liệu JSON bạn bè"
+	end
+
+	local list = {}
+	for _, item in ipairs(decoded.data) do
+		if type(item) == "table" and item.id then
+			table.insert(list, {
+				Id = item.id,
+				Username = item.name or ("user_" .. tostring(item.id)),
+				DisplayName = item.displayName or item.name or ("user_" .. tostring(item.id)),
+				IsOnline = (Players:GetPlayerByUserId(item.id) ~= nil)
+			})
+		end
+	end
+
+	return list, nil
+end
+
+local function fetchFriendsInCurrentServer()
+	local list = {}
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LocalPlayer then
+			local isFriend = false
+			pcall(function()
+				isFriend = LocalPlayer:IsFriendsWith(plr.UserId)
+			end)
+			if isFriend then
+				table.insert(list, {
+					Id = plr.UserId,
+					Username = plr.Name,
+					DisplayName = plr.DisplayName,
+					IsOnline = true
+				})
+			end
+		end
+	end
+	return list
+end
+
 local function createFriendRow(friendData, orderIndex)
 	local uid = friendData.Id
 	local uname = friendData.Username or ("user_" .. tostring(uid))
 	local dname = friendData.DisplayName or uname
 	local inServer = Players:GetPlayerByUserId(uid) ~= nil
-	local isOnline = friendData.IsOnline == true
+	local isOnline = (friendData.IsOnline == true) or inServer
 
 	local Row = Instance.new("Frame")
 	Row.Name = "FriendRow_" .. tostring(uid)
@@ -552,39 +613,52 @@ local function scanFriends()
 		local allFriends = {}
 		local lastErr = nil
 
-		for attempt = 1, 2 do
-			if currentToken ~= scanToken then return end
-			allFriends = {}
-			local okPages, pages = pcall(function()
-				return LocalPlayer:GetFriendsAsync()
-			end)
+		-- Cách 1: GetFriendsAsync
+		local okPages, pages = pcall(function()
+			return LocalPlayer:GetFriendsAsync()
+		end)
 
-			if okPages and pages then
-				while true do
-					if currentToken ~= scanToken then return end
-					local okCur, pageItems = pcall(function()
-						return pages:GetCurrentPage()
-					end)
-					if okCur and type(pageItems) == "table" then
-						for _, item in ipairs(pageItems) do
-							table.insert(allFriends, item)
-						end
-					end
-					if pages.IsFinished then
-						break
-					end
-					local okNext = pcall(function()
-						pages:AdvanceToNextPageAsync()
-					end)
-					if not okNext then
-						break
+		if okPages and pages then
+			while true do
+				if currentToken ~= scanToken then return end
+				local okCur, pageItems = pcall(function()
+					return pages:GetCurrentPage()
+				end)
+				if okCur and type(pageItems) == "table" then
+					for _, item in ipairs(pageItems) do
+						table.insert(allFriends, item)
 					end
 				end
+				if pages.IsFinished then
+					break
+				end
+				local okNext = pcall(function()
+					pages:AdvanceToNextPageAsync()
+				end)
+				if not okNext then
+					break
+				end
+			end
+		else
+			lastErr = tostring(pages)
+		end
+
+		-- Cách 2: Dự phòng qua HTTP request của executor nếu GetFriendsAsync lỗi/rỗng
+		if #allFriends == 0 then
+			local httpList, httpErr = fetchFriendsViaHttp(LocalPlayer.UserId)
+			if type(httpList) == "table" and #httpList > 0 then
+				allFriends = httpList
 				lastErr = nil
-				break
-			else
-				lastErr = tostring(pages)
-				task.wait(0.6)
+			elseif httpErr and not lastErr then
+				lastErr = httpErr
+			end
+		end
+
+		-- Cách 3: Dự phòng bạn bè đang ở cùng server hiện tại
+		if #allFriends == 0 then
+			local serverFriends = fetchFriendsInCurrentServer()
+			if #serverFriends > 0 then
+				allFriends = serverFriends
 			end
 		end
 
@@ -602,7 +676,7 @@ local function scanFriends()
 		local onlineCount = 0
 		for i, fData in ipairs(allFriends) do
 			if type(fData.Id) == "number" then
-	         CachedFriendsById[fData.Id] = fData
+				CachedFriendsById[fData.Id] = fData
 			end
 			if (fData.IsOnline == true) or (Players:GetPlayerByUserId(fData.Id) ~= nil) then
 				onlineCount += 1
@@ -613,7 +687,7 @@ local function scanFriends()
 		RefreshFriendBtn.Text = "Quét lại"
 
 		if #allFriends == 0 then
-			FriendInfoLbl.Text = "Không lấy được danh sách bạn bè (" .. tostring(lastErr or "0 bạn") .. ")"
+			FriendInfoLbl.Text = "Lỗi quét: " .. tostring(lastErr or "Bị chặn bởi executor/game")
 		else
 			FriendInfoLbl.Text = "Bạn bè: " .. #allFriends .. " (" .. onlineCount .. " Online)"
 		end
