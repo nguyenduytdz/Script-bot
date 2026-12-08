@@ -1,9 +1,9 @@
 -- ==========================================
 -- CẤU HÌNH THÔNG TIN MẶC ĐỊNH
 -- ==========================================
--- Dán URL API/Worker hỗ trợ GET & POST JSON tại đây để chat xuyên mọi server Roblox.
--- Nếu để trống (""), script tự đồng bộ chat giữa các acc cùng server qua kênh game + MessagingService.
-local ChatEndpointURL = ""
+-- Đã gắn link Cloudflare Worker để đồng bộ chat giữa các acc mà không spam chat game.
+-- Nếu để trống (""), script chỉ gửi tin nhắn qua chat phòng khi bạn bấm nút Gửi.
+local ChatEndpointURL = "https://jolly-poetry-bd1d.ngonguyenduy414.workers.dev"
 
 -- ==========================================
 -- DANH SÁCH SCRIPT TÙY CHỈNH TRONG TAB HUB
@@ -63,7 +63,6 @@ local MarketplaceService = game:GetService("MarketplaceService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local TeleportService = game:GetService("TeleportService")
-local MessagingService = game:GetService("MessagingService")
 local SoundService = game:GetService("SoundService")
 local TextChatService = game:GetService("TextChatService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -454,7 +453,7 @@ TitleLabel.Font = FONT_HEAVY
 TitleLabel.ZIndex = 11
 TitleLabel.Parent = MainFrame
 
--- THANH TAB BÊN DƯỚI (ĐÃ XÓA TAB LỊCH SỬ)
+-- THANH TAB BÊN DƯỚI
 local BottomTabBar = Instance.new("ScrollingFrame")
 BottomTabBar.Name = "BottomTabBar"
 BottomTabBar.Size = UDim2.new(1, -8, 0, 30)
@@ -503,7 +502,7 @@ local TabSettingsBtn = makeBottomTabBtn(4, "⚙️ Update")
 local TabNoteBtn = makeBottomTabBtn(5, "📝 Ghi chú")
 
 -- ==========================================
--- ỨNG DỤNG NHẮN TIN (HTTP XUYÊN SERVER + DỰ PHƯƠNG CÙNG PHÒNG)
+-- ỨNG DỤNG NHẮN TIN (KHÔNG TỰ GỬI PRESENCE)
 -- ==========================================
 local ChatAppFrame = Instance.new("Frame")
 ChatAppFrame.Name = "MessagingAppWindow"
@@ -547,7 +546,7 @@ local ChatOnlineLbl = Instance.new("TextLabel")
 ChatOnlineLbl.Size = UDim2.new(1, -76, 0, 15)
 ChatOnlineLbl.Position = UDim2.new(0, 12, 0, 24)
 ChatOnlineLbl.BackgroundTransparency = 1
-ChatOnlineLbl.Text = "🟢 1 ĐANG DÙNG SCRIPT"
+ChatOnlineLbl.Text = "🟢 SẴN SÀNG NHẮN TIN"
 ChatOnlineLbl.TextColor3 = Color3.fromRGB(68, 224, 125)
 ChatOnlineLbl.TextSize = 9
 ChatOnlineLbl.Font = FONT_HEAVY
@@ -679,8 +678,6 @@ local selectedMsgId = nil
 local activeReplyTarget = nil
 local messageStore = {}
 local chatOrderCounter = 0
-local onlineUsersMap = {}
-onlineUsersMap[tostring(LocalPlayer.UserId)] = os.clock()
 
 local function clearReplyState()
     activeReplyTarget = nil
@@ -704,17 +701,9 @@ local function getAvatarContent(userId)
 end
 
 local function refreshOnlineCountText()
-    local nowClock = os.clock()
-    local cnt = 0
-    for uid, lastSeen in pairs(onlineUsersMap) do
-        if (nowClock - lastSeen) <= 25 then
-            cnt = cnt + 1
-        else
-            onlineUsersMap[uid] = nil
-        end
-    end
+    local roomCount = #Players:GetPlayers()
     local modeTag = (ChatEndpointURL ~= "") and "TOÀN CẦU" or "CÙNG PHÒNG"
-    ChatOnlineLbl.Text = string.format("🟢 %d ONLINE (%s)", math.max(1, cnt), modeTag)
+    ChatOnlineLbl.Text = string.format("🟢 %d TRONG PHÒNG (%s)", math.max(1, roomCount), modeTag)
 end
 
 local function refreshReactionsDisplay(msgId)
@@ -736,15 +725,21 @@ local function refreshReactionsDisplay(msgId)
 end
 
 -- ==========================================
--- KÊNH ĐỒNG BỘ CHAT (HTTP + DỰ PHƯƠNG PHÒNG)
+-- KÊNH ĐỒNG BỘ CHAT (CHỈ GỬI KHI THAO TÁC)
 -- ==========================================
 local CHAT_WIRE_PREFIX = "\u{2063}[SCHAT]"
 
+local function getNormalizedEndpointUrl()
+    local rawUrl = tostring(ChatEndpointURL or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    return (rawUrl:gsub("/+$", ""))
+end
+
 local function sendChatViaHttp(payloadTable)
-    if ChatEndpointURL == "" or not httpRequest then return false end
+    local endpoint = getNormalizedEndpointUrl()
+    if endpoint == "" or not httpRequest then return false end
     local ok, res = pcall(function()
         return httpRequest({
-            Url = ChatEndpointURL,
+            Url = endpoint,
             Method = "POST",
             Headers = { ["Content-Type"] = "application/json" },
             Body = HttpService:JSONEncode(payloadTable)
@@ -758,10 +753,11 @@ local function sendChatViaHttp(payloadTable)
 end
 
 local function pollChatViaHttp()
-    if ChatEndpointURL == "" or not httpRequest then return nil end
+    local endpoint = getNormalizedEndpointUrl()
+    if endpoint == "" or not httpRequest then return nil end
     local ok, res = pcall(function()
         return httpRequest({
-            Url = ChatEndpointURL,
+            Url = endpoint,
             Method = "GET",
             Headers = { ["Accept"] = "application/json" }
         })
@@ -797,18 +793,18 @@ local function sendInRoomChatPacket(packet)
 end
 
 local function dispatchChatPacket(packet)
+    if packet.kind == "presence" then
+        return
+    end
     packet.fromUserId = LocalPlayer.UserId
     packet.sentAt = os.time()
 
-    if ChatEndpointURL ~= "" then
+    if getNormalizedEndpointUrl() ~= "" then
         task.spawn(function()
             sendChatViaHttp(packet)
         end)
     else
         sendInRoomChatPacket(packet)
-        pcall(function()
-            MessagingService:PublishAsync("ScriptChatBridge_v1", HttpService:JSONEncode(packet))
-        end)
     end
 end
 
@@ -957,11 +953,7 @@ local function renderChatMessage(msgData, shouldNotifySound)
 
     local isOutgoing = (tonumber(msgData.userId) == LocalPlayer.UserId) or (msgData.isLocalSelf == true)
     chatOrderCounter = chatOrderCounter + 1
-
-    if msgData.userId and tonumber(msgData.userId) ~= 1 then
-        onlineUsersMap[tostring(msgData.userId)] = os.clock()
-        refreshOnlineCountText()
-    end
+    refreshOnlineCountText()
 
     local row = Instance.new("Frame")
     row.Name = "MsgRow_" .. msgId
@@ -1083,17 +1075,13 @@ end
 local processedPacketIds = {}
 local function handleIncomingPacket(payload)
     if type(payload) ~= "table" then return end
+    if payload.kind == "presence" then return end
     if payload.packetId then
         if processedPacketIds[payload.packetId] then return end
         processedPacketIds[payload.packetId] = true
     end
 
     local senderUid = payload.fromUserId or payload.userId or (payload.msgData and payload.msgData.userId)
-    if senderUid and tonumber(senderUid) ~= 1 then
-        onlineUsersMap[tostring(senderUid)] = os.clock()
-        refreshOnlineCountText()
-    end
-
     if payload.kind == "chat" and payload.msgData then
         renderChatMessage(payload.msgData, true)
     elseif payload.kind == "react" and payload.msgId and payload.emoji then
@@ -1137,6 +1125,7 @@ local function bindInRoomChatReceiver()
     end
 
     Players.PlayerAdded:Connect(function(plr)
+        refreshOnlineCountText()
         plr.Chatted:Connect(function(msg)
             if string.sub(msg, 1, #CHAT_WIRE_PREFIX) == CHAT_WIRE_PREFIX then
                 local jsonStr = string.sub(msg, #CHAT_WIRE_PREFIX + 1)
@@ -1149,39 +1138,19 @@ local function bindInRoomChatReceiver()
             end
         end)
     end)
+
+    Players.PlayerRemoving:Connect(function()
+        task.defer(refreshOnlineCountText)
+    end)
 end
 
 bindInRoomChatReceiver()
 
-pcall(function()
-    MessagingService:SubscribeAsync("ScriptChatBridge_v1", function(msg)
-        if type(msg.Data) ~= "string" then return end
-        local ok, payload = pcall(function()
-            return HttpService:JSONDecode(msg.Data)
-        end)
-        if ok and type(payload) == "table" then
-            task.defer(function()
-                handleIncomingPacket(payload)
-            end)
-        end
-    end)
-end)
-
-local function broadcastPresence()
-    onlineUsersMap[tostring(LocalPlayer.UserId)] = os.clock()
-    refreshOnlineCountText()
-    dispatchChatPacket({
-        packetId = "p_" .. tostring(LocalPlayer.UserId) .. "_" .. tostring(math.floor(os.clock())),
-        kind = "presence",
-        userId = LocalPlayer.UserId
-    })
-end
-
--- Vòng lặp đồng bộ tin nhắn & online (HTTP polling nếu có ChatEndpointURL, hoặc heartbeat cùng phòng)
+-- Chỉ poll HTTP khi có cấu hình ChatEndpointURL (không tự gửi gì ra chat game)
 task.spawn(function()
     while isRunning do
-        broadcastPresence()
-        if ChatEndpointURL ~= "" then
+        refreshOnlineCountText()
+        if getNormalizedEndpointUrl() ~= "" then
             local data = pollChatViaHttp()
             if type(data) == "table" then
                 local items = data.events or data.messages or data
@@ -1200,9 +1169,9 @@ renderChatMessage({
     msgId = "welcome_1",
     userId = 1,
     senderName = "Hệ thống",
-    text = (ChatEndpointURL ~= "")
-        and "Đã bật chat toàn cầu HTTP. Nhấn giữ tin nhắn để thả icon, trả lời hoặc xóa."
-        or "Đang dùng chat cùng phòng (điền ChatEndpointURL để chat xuyên mọi server).",
+    text = (getNormalizedEndpointUrl() ~= "")
+        and "Đã bật chat xuyên server qua Worker. Nhấn giữ tin nhắn để thả icon, trả lời hoặc xóa."
+        or "Đã tắt tự gửi chat nền. Chỉ gửi khi bạn bấm nút Gửi.",
     timeStr = getVnShortTime()
 }, false)
 
@@ -1242,9 +1211,7 @@ end)
 onButtonClicked(ChatIconBtn, function()
     ChatAppFrame.Visible = not ChatAppFrame.Visible
     MsgContextMenu.Visible = false
-    if ChatAppFrame.Visible then
-        broadcastPresence()
-    end
+    refreshOnlineCountText()
     setLiveAction(ChatAppFrame.Visible and "Đã mở app nhắn tin" or "Đã đóng app nhắn tin", Color3.fromRGB(90, 185, 255))
 end, 1.05)
 
@@ -1491,7 +1458,6 @@ HopLowPingBtn.Size = UDim2.new(0.32, -2, 0, 24)
 HopLowPingBtn.Position = UDim2.new(0.34, -1, 0, 34)
 HopLowPingBtn.BackgroundColor3 = Color3.fromRGB(61, 139, 255)
 HopLowPingBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-Hop1PlayerBtn.TextSize = 8
 HopLowPingBtn.TextSize = 8
 HopLowPingBtn.Font = FONT_HEAVY
 HopLowPingBtn.Text = "⚡ PING THẤP"
@@ -1988,25 +1954,25 @@ UpdateListLayout.Parent = Tab3Content
 
 local UpdateEntries = {
     {
+        time = "19:26",
+        author = "Nguyen Duy Ngô",
+        version = "v3.1",
+        kind = "Gắn Worker Chat",
+        details = "• ĐÃ GẮN LINK CLOUDFLARE WORKER VÀO CHATENDPOINTURL\n• ĐỒNG BỘ CHAT XUYÊN SERVER MÀ KHÔNG TỰ GỬI PRESENCE RA CHAT GAME"
+    },
+    {
+        time = "19:06",
+        author = "Nguyen Duy Ngô",
+        version = "v3.0",
+        kind = "Tắt tự chat nền",
+        details = "• XÓA HOÀN TOÀN PHẦN TỰ GỬI GÓI PRESENCE RA KHUNG CHAT GAME\n• KHUNG CHAT ROBLOX SẠCH SẼ, KHÔNG CÒN DÒNG [SCHAT] HAY ### TỰ ĐỘNG"
+    },
+    {
         time = "18:50",
         author = "Nguyen Duy Ngô",
         version = "v2.9",
         kind = "Gỡ Webhook & Lịch sử",
         details = "• ĐÃ XÓA TOÀN BỘ TAB LỊCH SỬ VÀ TÍNH NĂNG WEBHOOK DISCORD\n• GIỮ NGUYÊN INTRO THỜI GIAN THỰC, CHAT 2 ACC, HOP SEVER, HUB & GHI CHÚ"
-    },
-    {
-        time = "12:49",
-        author = "Nguyen Duy Ngô",
-        version = "v2.8",
-        kind = "Fix Intro & Chat",
-        details = "• SỬA THANH TẢI INTRO CHẠY CHUẨN THỜI GIAN THỰC TRÊN ĐIỆN THOẠI\n• SỬA ĐỒNG BỘ CHAT 2 ACC (HỖ TRỢ HTTP XUYÊN SERVER + KÊNH PHÒNG TỰ ĐỘNG)\n• CẬP NHẬT FALLBACK LỖI 773 TRONG HOP SEVER"
-    },
-    {
-        time = "23:06",
-        author = "Nguyen Duy Ngô",
-        version = "v2.6",
-        kind = "Update tính năng",
-        details = "• APP CHAT CHÂN THỰC: BÊN PHẢI / TRÁI, AVATAR ROBLOX, GIỜ NHẮN, SỐ ONLINE\n• NHẤN GIỮ TIN NHẮN ĐỂ THẢ ICON, TRẢ LỜI HOẶC XÓA\n• HUB TÙY CHỈNH SCRIPT RIÊNG, THU GỌN MENU & ÂM THANH CLICK"
     }
 }
 
@@ -2199,7 +2165,18 @@ NotePlusBtn.Position = UDim2.new(1, -29, 0.5, -10)
 NotePlusBtn.BackgroundColor3 = Color3.fromRGB(54, 58, 78)
 NotePlusBtn.Text = "+"
 NotePlusBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-NoteMinusBtn.Font = FONT_HEAVY
+NotePlusBtn.Font = FONT_HEAVY
+NotePlusBtn.TextSize = 13
+NotePlusBtn.ZIndex = 14
+NotePlusBtn.Parent = NoteSizeRow
+Instance.new("UICorner", NoteMinusBtn).CornerRadius = UDim.new(0, 6)
+
+local NotePlusBtn = Instance.new("TextButton")
+NotePlusBtn.Size = UDim2.new(0, 26, 0, 20)
+NotePlusBtn.Position = UDim2.new(1, -29, 0.5, -10)
+NotePlusBtn.BackgroundColor3 = Color3.fromRGB(54, 58, 78)
+NotePlusBtn.Text = "+"
+NotePlusBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 NotePlusBtn.Font = FONT_HEAVY
 NotePlusBtn.TextSize = 13
 NotePlusBtn.ZIndex = 14
