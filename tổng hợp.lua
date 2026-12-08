@@ -98,15 +98,18 @@ local isRunning = true
 local startTime = tick()
 local scriptOnlineCount = 1
 
+local uiParent = (gethui and gethui()) or LocalPlayer:WaitForChild("PlayerGui")
+
 local clickSound = Instance.new("Sound")
 clickSound.Name = "KenjiClickSound"
 clickSound.SoundId = "rbxassetid://6895079853"
-clickSound.Volume = 0.55
+clickSound.Volume = 0.8
 clickSound.RollOffMode = Enum.RollOffMode.Linear
-clickSound.Parent = SoundService
+clickSound.Parent = uiParent
 
 local function playClickSound(pitch)
 	pcall(function()
+		clickSound.TimePosition = 0
 		clickSound.PlaybackSpeed = pitch or 1.0
 		clickSound:Play()
 	end)
@@ -185,10 +188,10 @@ end
 -- ==========================================
 -- OVERLAY NỔI: DYNAMIC ISLAND SÁT TRÊN, GHI CHÚ & ICON CHAT RIÊNG
 -- ==========================================
-local uiParent = (gethui and gethui()) or LocalPlayer:WaitForChild("PlayerGui")
 local OverlayGui = Instance.new("ScreenGui")
 OverlayGui.Name = "KenjiOverlayGui"
 OverlayGui.ResetOnSpawn = false
+OverlayGui.DisplayOrder = 999
 OverlayGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 OverlayGui.Parent = uiParent
 
@@ -200,7 +203,7 @@ DisplayContainer.Position = UDim2.new(0.5, -130, 0.14, 0)
 DisplayContainer.BackgroundTransparency = 1
 DisplayContainer.Active = true
 DisplayContainer.Visible = false
-DisplayContainer.ZIndex = 65
+DisplayContainer.ZIndex = 110
 DisplayContainer.Parent = OverlayGui
 
 local DisplayLabel = Instance.new("TextLabel")
@@ -213,7 +216,7 @@ DisplayLabel.TextSize = 20
 DisplayLabel.Font = FONT_HEAVY
 DisplayLabel.TextWrapped = true
 DisplayLabel.RichText = true
-DisplayLabel.ZIndex = 66
+DisplayLabel.ZIndex = 111
 DisplayLabel.Parent = DisplayContainer
 
 local TextStroke = Instance.new("UIStroke")
@@ -256,7 +259,7 @@ do
 	end)
 end
 
--- Dynamic Island giờ VN cố định sát mép trên cùng & không di chuyển
+-- Dynamic Island giờ VN cố định sát mép trên cùng
 local DynamicIsland = Instance.new("Frame")
 DynamicIsland.Name = "DynamicIslandClock"
 DynamicIsland.AnchorPoint = Vector2.new(0.5, 0)
@@ -266,7 +269,7 @@ DynamicIsland.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
 DynamicIsland.BorderSizePixel = 0
 DynamicIsland.Active = false
 DynamicIsland.Visible = true
-DynamicIsland.ZIndex = 80
+DynamicIsland.ZIndex = 120
 DynamicIsland.Parent = OverlayGui
 Instance.new("UICorner", DynamicIsland).CornerRadius = UDim.new(0, 16)
 local IslandStroke = Instance.new("UIStroke")
@@ -285,7 +288,7 @@ IslandVnClockLabel.TextSize = 19
 IslandVnClockLabel.Font = FONT_HEAVY
 IslandVnClockLabel.TextXAlignment = Enum.TextXAlignment.Right
 IslandVnClockLabel.TextYAlignment = Enum.TextYAlignment.Center
-IslandVnClockLabel.ZIndex = 82
+IslandVnClockLabel.ZIndex = 121
 IslandVnClockLabel.Parent = DynamicIsland
 
 -- ==========================================
@@ -302,7 +305,7 @@ ChatIconBtn.Font = FONT_HEAVY
 ChatIconBtn.Text = "💬"
 ChatIconBtn.Active = true
 ChatIconBtn.Draggable = true
-ChatIconBtn.ZIndex = 74
+ChatIconBtn.ZIndex = 105
 ChatIconBtn.Parent = OverlayGui
 Instance.new("UICorner", ChatIconBtn).CornerRadius = UDim.new(1, 0)
 
@@ -315,7 +318,7 @@ ChatAppFrame.BorderSizePixel = 0
 ChatAppFrame.Active = true
 ChatAppFrame.Draggable = true
 ChatAppFrame.Visible = false
-ChatAppFrame.ZIndex = 75
+ChatAppFrame.ZIndex = 108
 ChatAppFrame.Parent = OverlayGui
 Instance.new("UICorner", ChatAppFrame).CornerRadius = UDim.new(0, 18)
 
@@ -323,7 +326,7 @@ local ChatHeader = Instance.new("Frame")
 ChatHeader.Size = UDim2.new(1, 0, 0, 44)
 ChatHeader.BackgroundColor3 = Color3.fromRGB(24, 28, 42)
 ChatHeader.BorderSizePixel = 0
-ChatHeader.ZIndex = 76
+ChatHeader.ZIndex = 109
 ChatHeader.Parent = ChatAppFrame
 Instance.new("UICorner", ChatHeader).CornerRadius = UDim.new(0, 18)
 
@@ -336,7 +339,7 @@ ChatTitleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
 ChatTitleLbl.TextSize = 11
 ChatTitleLbl.Font = FONT_HEAVY
 ChatTitleLbl.TextXAlignment = Enum.TextXAlignment.Left
-ChatTitleLbl.ZIndex = 77
+ChatTitleLbl.ZIndex = 110
 ChatTitleLbl.Parent = ChatHeader
 
 local ChatOnlineLbl = Instance.new("TextLabel")
@@ -348,7 +351,7 @@ ChatOnlineLbl.TextColor3 = Color3.fromRGB(68, 224, 125)
 ChatOnlineLbl.TextSize = 9
 ChatOnlineLbl.Font = FONT_HEAVY
 ChatOnlineLbl.TextXAlignment = Enum.TextXAlignment.Left
-ChatOnlineLbl.ZIndex = 77
+ChatOnlineLbl.ZIndex = 110
 ChatOnlineLbl.Parent = ChatHeader
 
 local ChatCloseBtn = Instance.new("TextButton")
@@ -359,7 +362,7 @@ ChatCloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 ChatCloseBtn.Text = "✕"
 ChatCloseBtn.TextSize = 11
 ChatCloseBtn.Font = FONT_HEAVY
-ChatCloseBtn.ZIndex = 78
+ChatCloseBtn.ZIndex = 111
 ChatCloseBtn.Parent = ChatHeader
 Instance.new("UICorner", ChatCloseBtn).CornerRadius = UDim.new(1, 0)
 
@@ -370,7 +373,7 @@ ChatScroll.BackgroundColor3 = Color3.fromRGB(19, 22, 31)
 ChatScroll.BorderSizePixel = 0
 ChatScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
 ChatScroll.ScrollBarThickness = 3
-ChatScroll.ZIndex = 76
+ChatScroll.ZIndex = 109
 ChatScroll.Parent = ChatAppFrame
 Instance.new("UICorner", ChatScroll).CornerRadius = UDim.new(0, 12)
 
@@ -384,7 +387,7 @@ ChatInputBar.Size = UDim2.new(1, -12, 0, 36)
 ChatInputBar.Position = UDim2.new(0, 6, 1, -40)
 ChatInputBar.BackgroundColor3 = Color3.fromRGB(28, 32, 46)
 ChatInputBar.BorderSizePixel = 0
-ChatInputBar.ZIndex = 76
+ChatInputBar.ZIndex = 109
 ChatInputBar.Parent = ChatAppFrame
 Instance.new("UICorner", ChatInputBar).CornerRadius = UDim.new(0, 14)
 
@@ -400,7 +403,7 @@ ChatInputBox.TextSize = 10
 ChatInputBox.Font = FONT_HEAVY
 ChatInputBox.TextXAlignment = Enum.TextXAlignment.Left
 ChatInputBox.ClearTextOnFocus = false
-ChatInputBox.ZIndex = 77
+ChatInputBox.ZIndex = 110
 ChatInputBox.Parent = ChatInputBar
 
 local ChatSendBtn = Instance.new("TextButton")
@@ -411,7 +414,7 @@ ChatSendBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 ChatSendBtn.Text = "Gửi"
 ChatSendBtn.TextSize = 10
 ChatSendBtn.Font = FONT_HEAVY
-ChatSendBtn.ZIndex = 78
+ChatSendBtn.ZIndex = 111
 ChatSendBtn.Parent = ChatInputBar
 Instance.new("UICorner", ChatSendBtn).CornerRadius = UDim.new(0, 10)
 
@@ -493,7 +496,7 @@ local function renderChatMessage(msgData, shouldNotifySound)
 	row.LayoutOrder = chatOrderCounter
 	row.Size = UDim2.new(1, -4, 0, 46)
 	row.BackgroundTransparency = 1
-	row.ZIndex = 77
+	row.ZIndex = 110
 	row.Parent = ChatScroll
 
 	local bubbleWidth = 196
@@ -502,7 +505,7 @@ local function renderChatMessage(msgData, shouldNotifySound)
 	bubble.Position = UDim2.new(isOutgoing and 1 or 0, isOutgoing and -bubbleWidth or 4, 0, 0)
 	bubble.BackgroundColor3 = isOutgoing and Color3.fromRGB(24, 118, 242) or Color3.fromRGB(38, 42, 60)
 	bubble.BorderSizePixel = 0
-	bubble.ZIndex = 78
+	bubble.ZIndex = 111
 	bubble.Parent = row
 	Instance.new("UICorner", bubble).CornerRadius = UDim.new(0, 12)
 
@@ -515,7 +518,7 @@ local function renderChatMessage(msgData, shouldNotifySound)
 	metaLbl.Font = FONT_HEAVY
 	metaLbl.TextXAlignment = isOutgoing and Enum.TextXAlignment.Right or Enum.TextXAlignment.Left
 	metaLbl.Text = string.format("%s • %s", tostring(msgData.senderName or "Người chơi"), tostring(msgData.timeStr or getVnShortTime()))
-	metaLbl.ZIndex = 79
+	metaLbl.ZIndex = 112
 	metaLbl.Parent = bubble
 
 	local bodyLbl = Instance.new("TextLabel")
@@ -529,7 +532,7 @@ local function renderChatMessage(msgData, shouldNotifySound)
 	bodyLbl.TextXAlignment = Enum.TextXAlignment.Left
 	bodyLbl.TextYAlignment = Enum.TextYAlignment.Top
 	bodyLbl.Text = tostring(msgData.text or "")
-	bodyLbl.ZIndex = 79
+	bodyLbl.ZIndex = 112
 	bodyLbl.Parent = bubble
 
 	if shouldNotifySound and not isOutgoing then
@@ -642,46 +645,46 @@ renderChatMessage({
 }, false)
 
 -- ==========================================
--- KÉO MENU Ở BẤT KỲ CHỖ NÀO TRÊN MENU
+-- TÌM KHUNG WINDUI & KÉO NHẠY MỌI CHỖ (TRÊN LẪN DƯỚI)
 -- ==========================================
+local function findWindUiWindowFrame()
+	local bestFrame = nil
+	local bestArea = 0
+	for _, g in ipairs(uiParent:GetChildren()) do
+		if g ~= OverlayGui and g:IsA("ScreenGui") and g.Enabled ~= false then
+			for _, d in ipairs(g:GetDescendants()) do
+				if d:IsA("Frame") and d.Visible and d.AbsoluteSize.X >= 340 and d.AbsoluteSize.Y >= 220 then
+					local area = d.AbsoluteSize.X * d.AbsoluteSize.Y
+					if area > bestArea then
+						bestArea = area
+						bestFrame = d
+					end
+				end
+			end
+		end
+	end
+	return bestFrame
+end
+
+local function isTopObjectInteractive(pos)
+	local ok, objs = pcall(function()
+		return uiParent:GetGuiObjectsAtPosition(pos.X, pos.Y)
+	end)
+	if not ok or type(objs) ~= "table" or #objs == 0 then return false end
+	local topObj = objs[1]
+	if topObj:IsA("TextBox") or topObj:IsA("TextButton") or topObj:IsA("ImageButton") then
+		return true
+	end
+	return false
+end
+
 local activeMenuDragFrame = nil
 local menuDragging = false
 local menuDragInput = nil
 local menuDragStartPos = Vector2.zero
 local menuFrameOrigin = UDim2.new()
 
-local function findWindUiWindowFrame()
-	for _, g in ipairs(uiParent:GetChildren()) do
-		if g ~= OverlayGui and g:IsA("ScreenGui") and g.Enabled ~= false then
-			for _, d in ipairs(g:GetDescendants()) do
-				if d:IsA("Frame") and d.AbsoluteSize.X >= 360 and d.AbsoluteSize.Y >= 240 and d.Visible then
-					return d
-				end
-			end
-		end
-	end
-	return nil
-end
-
-local function isTouchingTextOrControl(pos, rootFrame)
-	local ok, objs = pcall(function()
-		return uiParent:GetGuiObjectsAtPosition(pos.X, pos.Y)
-	end)
-	if not ok or type(objs) ~= "table" then return false end
-	for _, obj in ipairs(objs) do
-		if rootFrame and obj:IsDescendantOf(rootFrame) then
-			if obj:IsA("TextBox") or obj:IsA("TextButton") or obj:IsA("ImageButton") or obj:IsA("ScrollingFrame") then
-				return true
-			end
-			if obj:IsA("TextLabel") and tostring(obj.Text or ""):gsub("%s+", "") ~= "" then
-				return true
-			end
-		end
-	end
-	return false
-end
-
-UserInputService.InputBegan:Connect(function(input, gameProcessed)
+UserInputService.InputBegan:Connect(function(input)
 	if menuDragging then return end
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 		local winFrame = findWindUiWindowFrame()
@@ -690,7 +693,7 @@ UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		local ap = winFrame.AbsolutePosition
 		local asz = winFrame.AbsoluteSize
 		if p.X >= ap.X and p.X <= ap.X + asz.X and p.Y >= ap.Y and p.Y <= ap.Y + asz.Y then
-			if gameProcessed or isTouchingTextOrControl(p, winFrame) then
+			if isTopObjectInteractive(p) then
 				return
 			end
 			activeMenuDragFrame = winFrame
@@ -726,16 +729,17 @@ end)
 -- ==========================================
 local LeftProfileCard = Instance.new("Frame")
 LeftProfileCard.Name = "KenjiLeftProfileCard"
-LeftProfileCard.Size = UDim2.fromOffset(186, 44)
+LeftProfileCard.Size = UDim2.fromOffset(180, 44)
 LeftProfileCard.Position = UDim2.new(0.5, -240, 0.5, 175)
 LeftProfileCard.BackgroundColor3 = Color3.fromRGB(22, 24, 32)
-LeftProfileCard.BackgroundTransparency = 0.12
+LeftProfileCard.BackgroundTransparency = 0.08
 LeftProfileCard.BorderSizePixel = 0
-LeftProfileCard.ZIndex = 62
+LeftProfileCard.Visible = true
+LeftProfileCard.ZIndex = 115
 LeftProfileCard.Parent = OverlayGui
 Instance.new("UICorner", LeftProfileCard).CornerRadius = UDim.new(0, 10)
 local ProfileStroke = Instance.new("UIStroke")
-ProfileStroke.Color = Color3.fromRGB(95, 95, 115)
+ProfileStroke.Color = Color3.fromRGB(115, 115, 140)
 ProfileStroke.Thickness = 1
 ProfileStroke.Parent = LeftProfileCard
 
@@ -746,7 +750,7 @@ AvatarCircle.Position = UDim2.new(0, 6, 0.5, -16)
 AvatarCircle.BackgroundColor3 = Color3.fromRGB(38, 42, 56)
 AvatarCircle.BorderSizePixel = 0
 AvatarCircle.Image = string.format("rbxthumb://type=AvatarHeadShot&id=%d&width=150&height=150", LocalPlayer.UserId)
-AvatarCircle.ZIndex = 63
+AvatarCircle.ZIndex = 116
 AvatarCircle.Parent = LeftProfileCard
 Instance.new("UICorner", AvatarCircle).CornerRadius = UDim.new(1, 0)
 
@@ -761,7 +765,7 @@ DisplayNameLbl.TextSize = 11
 DisplayNameLbl.Font = FONT_HEAVY
 DisplayNameLbl.TextXAlignment = Enum.TextXAlignment.Left
 DisplayNameLbl.TextTruncate = Enum.TextTruncate.AtEnd
-DisplayNameLbl.ZIndex = 63
+DisplayNameLbl.ZIndex = 116
 DisplayNameLbl.Parent = LeftProfileCard
 
 local AtUsernameLbl = Instance.new("TextLabel")
@@ -775,25 +779,8 @@ AtUsernameLbl.TextSize = 9
 AtUsernameLbl.Font = FONT_BOLD
 AtUsernameLbl.TextXAlignment = Enum.TextXAlignment.Left
 AtUsernameLbl.TextTruncate = Enum.TextTruncate.AtEnd
-AtUsernameLbl.ZIndex = 63
+AtUsernameLbl.ZIndex = 116
 AtUsernameLbl.Parent = LeftProfileCard
-
-task.spawn(function()
-	while isRunning and LeftProfileCard.Parent do
-		local windRoot = findWindUiWindowFrame()
-		if windRoot then
-			LeftProfileCard.Visible = true
-			local ap = windRoot.AbsolutePosition
-			local asz = windRoot.AbsoluteSize
-			local cardW = math.clamp(math.floor(asz.X * 0.25), 148, 215)
-			LeftProfileCard.Size = UDim2.fromOffset(cardW, 44)
-			LeftProfileCard.Position = UDim2.fromOffset(ap.X + 10, ap.Y + asz.Y - 52)
-		else
-			LeftProfileCard.Visible = false
-		end
-		task.wait(0.15)
-	end
-end)
 
 -- ==========================================
 -- TAB HOME
@@ -842,7 +829,7 @@ TabHome:Button({
 })
 
 -- ==========================================
--- TAB HOP SEVER (ẨN HẾT TỚI KHI ẤN v; CHỌN XONG THU LẠI & HIỆN JOBID + NÚT TÌM/JOIN + DANH SÁCH)
+-- TAB HOP SEVER (ẨN HẾT TỚI KHI ẤN v; CHỌN XONG THU LẠI & HIỆN JOBID + NÚT TÌM/JOIN + DANH SÁCH + JOIN)
 -- ==========================================
 local TabHop = Window:Tab({
 	Title = "Hop Sever",
@@ -874,6 +861,11 @@ local function setElementVisible(elem, vis)
 	local mainFrame = elem.UIElements and elem.UIElements.Main
 	if mainFrame and mainFrame:IsA("GuiObject") then
 		mainFrame.Visible = vis
+		if not vis then
+			mainFrame.Size = UDim2.new(1, 0, 0, 0)
+		else
+			mainFrame.Size = UDim2.new(1, 0, 0, mainFrame.Size.Y.Offset > 0 and mainFrame.Size.Y.Offset or 42)
+		end
 	end
 end
 
@@ -882,12 +874,12 @@ local function syncHopVisibility()
 		HopToggleBtn:SetTitle(isHopDropdownOpen and "Tìm sever  [v]" or "Tìm sever  [^]")
 	end
 
-	-- 3 lựa chọn chỉ hiện khi bấm [v] mở ra
+	-- 3 lựa chọn chỉ hiện khi bấm [v]
 	setElementVisible(ModeOneBtn, isHopDropdownOpen)
 	setElementVisible(ModePingBtn, isHopDropdownOpen)
 	setElementVisible(ModeOldBtn, isHopDropdownOpen)
 
-	-- Sau khi chọn 1 cái và thu lại thì mới hiện ô dán job, nút tìm/join và danh sách sever
+	-- Sau khi chọn 1 cái và thu lại thì mới hiện ô dán job, nút tìm/join, danh sách sever và nút Join
 	local showAfterPick = (not isHopDropdownOpen) and hasChosenHopMode
 	setElementVisible(JobPasteInput, showAfterPick)
 	setElementVisible(FindOrJoinSelectedBtn, showAfterPick)
@@ -1128,10 +1120,11 @@ JoinFirstServerBtn = TabHop:Button({
 	end,
 })
 
-task.defer(function()
-	syncHopVisibility()
-	task.wait(0.1)
-	syncHopVisibility()
+task.spawn(function()
+	for _ = 1, 6 do
+		syncHopVisibility()
+		task.wait(0.15)
+	end
 end)
 
 -- ==========================================
@@ -1290,7 +1283,7 @@ TabNote:Toggle({
 })
 
 -- ==========================================
--- VÒNG LẶP CẬP NHẬT TRẠNG THÁI
+-- VÒNG LẶP CẬP NHẬT TRẠNG THÁI & VỊ TRÍ AVATAR
 -- ==========================================
 local frameCount = 0
 local lastFpsUpdate = tick()
@@ -1312,6 +1305,18 @@ RunService.RenderStepped:Connect(function(dt)
 		else
 			DisplayLabel.Position = UDim2.new(0, 0, 0, 0)
 		end
+	end
+
+	local windRoot = findWindUiWindowFrame()
+	if windRoot then
+		LeftProfileCard.Visible = true
+		local ap = windRoot.AbsolutePosition
+		local asz = windRoot.AbsoluteSize
+		local cardW = math.clamp(math.floor(asz.X * 0.24), 145, 205)
+		LeftProfileCard.Size = UDim2.fromOffset(cardW, 42)
+		LeftProfileCard.Position = UDim2.fromOffset(ap.X + 8, ap.Y + asz.Y - 48)
+	else
+		LeftProfileCard.Visible = false
 	end
 
 	frameCount = frameCount + 1
@@ -1350,4 +1355,4 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 end)
 
-notifyHub("KENJI", "Đã khôi phục cấu trúc chuẩn theo yêu cầu", 3)
+notifyHub("KENJI", "Đã cập nhật đầy đủ các sửa lỗi", 3)
