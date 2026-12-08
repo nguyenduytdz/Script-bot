@@ -16,7 +16,7 @@ local LocalPlayer = Players.LocalPlayer
 -- CẤU HÌNH THÔNG TIN MẶC ĐỊNH
 -- ==========================================
 local ChatEndpointURL = "https://wandering-sea-74a9.ngonguyenduy414.workers.dev"
-local BackgroundImageURL = "https://4kwallpapers.com/images/wallpapers/jujutsu-kaisen-7680x4320-27211.png"
+local BackgroundImageURL = "https://raw.githubusercontent.com/nguyenduytdz/Blackground-/refs/heads/main/jujutsu-kaisen-7680x4320-27211.png"
 
 local CustomHubScripts = {
 	{
@@ -135,7 +135,7 @@ local function safeGetCustomAsset(path)
 end
 
 local function resolveBackgroundAsset(url)
-	local fileName = "kenji_sukuna_bg.jpg"
+	local fileName = "kenji_menu_bg_27211.png"
 	if safeIsFile(fileName) then
 		local asset = safeGetCustomAsset(fileName)
 		if asset then return asset end
@@ -227,7 +227,7 @@ local function notifyHub(title, content, duration)
 end
 
 -- ==========================================
--- OVERLAY NỔI: BACKGROUND, DYNAMIC ISLAND, GHI CHÚ & CHAT
+-- OVERLAY NỔI: BACKGROUND TRONG MENU, DYNAMIC ISLAND CỐ ĐỊNH & GHI CHÚ
 -- ==========================================
 local uiParent = (gethui and gethui()) or LocalPlayer:WaitForChild("PlayerGui")
 local OverlayGui = Instance.new("ScreenGui")
@@ -236,33 +236,37 @@ OverlayGui.ResetOnSpawn = false
 OverlayGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 OverlayGui.Parent = uiParent
 
--- Background chuyển động nhẹ nhàng (ảnh 223.png)
-local BgFrame = Instance.new("Frame")
-BgFrame.Name = "KenjiAnimatedBg"
-BgFrame.Size = UDim2.fromScale(1, 1)
-BgFrame.Position = UDim2.fromScale(0, 0)
-BgFrame.BackgroundTransparency = 1
-BgFrame.ZIndex = 1
-BgFrame.Parent = OverlayGui
+-- Background nằm gọn bên trong cửa sổ menu
+local MenuBgClipFrame = Instance.new("Frame")
+MenuBgClipFrame.Name = "KenjiMenuBgClip"
+MenuBgClipFrame.Size = UDim2.fromOffset(500, 360)
+MenuBgClipFrame.Position = UDim2.fromOffset(0, 0)
+MenuBgClipFrame.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
+MenuBgClipFrame.BackgroundTransparency = 0.25
+MenuBgClipFrame.BorderSizePixel = 0
+MenuBgClipFrame.ClipsDescendants = true
+MenuBgClipFrame.Visible = false
+MenuBgClipFrame.ZIndex = 2
+MenuBgClipFrame.Parent = OverlayGui
+Instance.new("UICorner", MenuBgClipFrame).CornerRadius = UDim.new(0, 12)
 
 local BgImage = Instance.new("ImageLabel")
-BgImage.Name = "SukunaBgImage"
+BgImage.Name = "KenjiMenuBgImage"
 BgImage.AnchorPoint = Vector2.new(0.5, 0.5)
 BgImage.Position = UDim2.fromScale(0.5, 0.5)
 BgImage.Size = UDim2.fromScale(1.12, 1.12)
-BgImage.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-BgImage.BackgroundTransparency = 0.25
+BgImage.BackgroundTransparency = 1
 BgImage.Image = bgAssetId
-BgImage.ImageTransparency = 0.35
+BgImage.ImageTransparency = 0.25
 BgImage.ScaleType = Enum.ScaleType.Crop
-BgImage.ZIndex = 1
-BgImage.Parent = BgFrame
+BgImage.ZIndex = 2
+BgImage.Parent = MenuBgClipFrame
 
 local BgGradient = Instance.new("UIGradient")
 BgGradient.Color = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 95, 95)),
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 110, 110)),
 	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 255, 255)),
-	ColorSequenceKeypoint.new(1, Color3.fromRGB(115, 165, 255)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(130, 175, 255)),
 })
 BgGradient.Parent = BgImage
 
@@ -330,7 +334,7 @@ do
 	end)
 end
 
--- Dynamic Island giờ VN nhấp nháy (kéo tự do lên sát mép trên)
+-- Dynamic Island giờ VN nhấp nháy: nằm sát mép trên cùng & cố định không di chuyển
 local DynamicIsland = Instance.new("Frame")
 DynamicIsland.Name = "DynamicIslandClock"
 DynamicIsland.AnchorPoint = Vector2.new(0.5, 0)
@@ -338,7 +342,7 @@ DynamicIsland.Position = UDim2.new(0.5, 0, 0, 0)
 DynamicIsland.Size = UDim2.new(0, 152, 0, 32)
 DynamicIsland.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
 DynamicIsland.BorderSizePixel = 0
-DynamicIsland.Active = true
+DynamicIsland.Active = false
 DynamicIsland.Visible = true
 DynamicIsland.ZIndex = 80
 DynamicIsland.Parent = OverlayGui
@@ -362,43 +366,11 @@ IslandVnClockLabel.TextYAlignment = Enum.TextYAlignment.Center
 IslandVnClockLabel.ZIndex = 82
 IslandVnClockLabel.Parent = DynamicIsland
 
-do
-	local draggingIsland = false
-	local islandInput = nil
-	local startPos = Vector2.zero
-	local originUDim = UDim2.new()
-	DynamicIsland.InputBegan:Connect(function(input)
-		if draggingIsland then return end
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			draggingIsland = true
-			islandInput = input
-			startPos = input.Position
-			originUDim = DynamicIsland.Position
-			input.Changed:Connect(function()
-				if input.UserInputState == Enum.UserInputState.End and input == islandInput then
-					draggingIsland = false
-					islandInput = nil
-				end
-			end)
-		end
-	end)
-	UserInputService.InputChanged:Connect(function(input)
-		if not draggingIsland or input ~= islandInput then return end
-		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
-			local delta = input.Position - startPos
-			DynamicIsland.Position = UDim2.new(
-				originUDim.X.Scale,
-				originUDim.X.Offset + delta.X,
-				originUDim.Y.Scale,
-				math.max(0, originUDim.Y.Offset + delta.Y)
-			)
-		end
-	end)
-end
-
 -- ==========================================
 -- HỖ TRỢ KÉO MENU TRÊN CÁC VÙNG TRỐNG (TRỪ CHỮ / NÚT / Ô NHẬP)
 -- ==========================================
+local draggedMenuRoots = {}
+
 local function isTextOrInteractiveElement(inst)
 	if not inst or not inst:IsA("GuiObject") then return false end
 	if inst:IsA("TextButton") or inst:IsA("ImageButton") or inst:IsA("TextBox") or inst:IsA("ScrollingFrame") then
@@ -428,6 +400,9 @@ end
 
 local function attachMenuBlankDrag(targetFrame, rootGui)
 	if not targetFrame or not targetFrame:IsA("GuiObject") then return end
+	if draggedMenuRoots[targetFrame] then return end
+	draggedMenuRoots[targetFrame] = true
+
 	local dragging = false
 	local activeInp = nil
 	local startMouse = Vector2.zero
@@ -467,7 +442,7 @@ local function attachMenuBlankDrag(targetFrame, rootGui)
 end
 
 -- ==========================================
--- THẺ HỒ SƠ GÓC DƯỚI BÊN TRÁI MENU
+-- THẺ HỒ SƠ GÓC DƯỚI BÊN TRÁI MENU & ĐỒNG BỘ BACKGROUND MENU
 -- ==========================================
 local LeftProfileCard = Instance.new("Frame")
 LeftProfileCard.Name = "KenjiLeftProfileCard"
@@ -538,29 +513,31 @@ task.spawn(function()
 			if windRoot then break end
 		end
 		if windRoot then
-			LeftProfileCard.Visible = true
 			local ap = windRoot.AbsolutePosition
 			local asz = windRoot.AbsoluteSize
+
+			MenuBgClipFrame.Visible = true
+			MenuBgClipFrame.Size = UDim2.fromOffset(asz.X, asz.Y)
+			MenuBgClipFrame.Position = UDim2.fromOffset(ap.X, ap.Y)
+			MenuBgClipFrame.ZIndex = math.max(1, (windRoot.ZIndex or 2) - 1)
+			BgImage.ZIndex = MenuBgClipFrame.ZIndex
+
+			LeftProfileCard.Visible = true
 			local cardW = math.clamp(math.floor(asz.X * 0.25), 148, 215)
 			LeftProfileCard.Size = UDim2.fromOffset(cardW, 44)
 			LeftProfileCard.Position = UDim2.fromOffset(ap.X + 10, ap.Y + asz.Y - 52)
 			attachMenuBlankDrag(windRoot, windRoot)
 		else
+			MenuBgClipFrame.Visible = false
 			LeftProfileCard.Visible = false
 		end
-		task.wait(0.25)
+		task.wait(0.15)
 	end
 end)
 
 -- ==========================================
--- HỆ THỐNG CHAT XUYÊN SERVER (ĐƯA VÀO TAB ĐẦU TRONG MENU)
+-- HỆ THỐNG CHAT XUYÊN SERVER (TAB ĐẦU TIÊN TRONG MENU)
 -- ==========================================
-local scriptOnlineCount = 1
-local selectedMsgId = nil
-local activeReplyTarget = nil
-local messageStore = {}
-local chatOrderCounter = 0
-
 local function getNormalizedEndpointUrl()
 	local rawUrl = tostring(ChatEndpointURL or ""):gsub("^%s+", ""):gsub("%s+$", "")
 	return (rawUrl:gsub("/+$", ""))
@@ -1252,8 +1229,8 @@ local noteTickCount = 0
 RunService.RenderStepped:Connect(function(dt)
 	local now = tick()
 
-	if BgImage.Visible then
-		BgImage.Position = UDim2.new(0.5, math.sin(now * 0.65) * 10, 0.5, math.cos(now * 0.45) * 8)
+	if MenuBgClipFrame.Visible and BgImage.Visible then
+		BgImage.Position = UDim2.new(0.5, math.sin(now * 0.65) * 8, 0.5, math.cos(now * 0.45) * 6)
 		BgGradient.Rotation = (BgGradient.Rotation + dt * 16) % 360
 	end
 
@@ -1307,4 +1284,4 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 end)
 
-notifyHub("KENJI", "Đã tải giao diện KENJI hoàn chỉnh", 3)
+notifyHub("KENJI", "Đã cập nhật nền trong menu & Dynamic Island cố định", 3)
