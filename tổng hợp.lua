@@ -16,6 +16,7 @@ local LocalPlayer = Players.LocalPlayer
 -- CẤU HÌNH THÔNG TIN MẶC ĐỊNH
 -- ==========================================
 local ChatEndpointURL = "https://wandering-sea-74a9.ngonguyenduy414.workers.dev"
+local BackgroundImageURL = "https://4kwallpapers.com/images/wallpapers/jujutsu-kaisen-7680x4320-27211.png"
 
 local CustomHubScripts = {
 	{
@@ -101,7 +102,7 @@ local scriptOnlineCount = 1
 local clickSound = Instance.new("Sound")
 clickSound.Name = "UiClickSound"
 clickSound.SoundId = "rbxassetid://6895079853"
-clickSound.Volume = 0.45
+clickSound.Volume = 0.5
 clickSound.RollOffMode = Enum.RollOffMode.Linear
 clickSound.Parent = SoundService
 
@@ -111,6 +112,49 @@ local function playClickSound(pitch)
 		clickSound:Play()
 	end)
 end
+
+local function safeIsFile(path)
+	if type(isfile) ~= "function" then return false end
+	local ok, res = pcall(isfile, path)
+	return ok and res == true
+end
+
+local function safeWriteFile(path, content)
+	if type(writefile) ~= "function" then return false end
+	local ok = pcall(writefile, path, content)
+	return ok == true
+end
+
+local function safeGetCustomAsset(path)
+	if type(getcustomasset) ~= "function" then return nil end
+	local ok, res = pcall(getcustomasset, path)
+	if ok and type(res) == "string" and res ~= "" then
+		return res
+	end
+	return nil
+end
+
+local function resolveBackgroundAsset(url)
+	local fileName = "kenji_sukuna_bg.jpg"
+	if safeIsFile(fileName) then
+		local asset = safeGetCustomAsset(fileName)
+		if asset then return asset end
+	end
+	if httpRequest then
+		local ok, res = pcall(function()
+			return httpRequest({ Url = url, Method = "GET" })
+		end)
+		if ok and type(res) == "table" and type(res.Body) == "string" and #res.Body > 0 then
+			if safeWriteFile(fileName, res.Body) then
+				local asset = safeGetCustomAsset(fileName)
+				if asset then return asset end
+			end
+		end
+	end
+	return url
+end
+
+local bgAssetId = resolveBackgroundAsset(BackgroundImageURL)
 
 local function getVnShortTime()
 	local vnTimeTable = os.date("!*t", os.time() + 25200)
@@ -129,16 +173,16 @@ pcall(function()
 end)
 
 -- ==========================================
--- CỬA SỔ WINDUI CHÍNH
+-- CỬA SỔ WINDUI CHÍNH (KENJI)
 -- ==========================================
 local Window = WindUI:CreateWindow({
-	Title = "THROW FOOD HUB  |  WindUI",
-	Folder = "throwfoodhub_windui",
+	Title = "KENJI",
+	Folder = "kenji_hub_ui",
 	Icon = "solar:folder-2-bold-duotone",
 	NewElements = true,
 	HideSearchBar = false,
 	OpenButton = {
-		Title = "Open Hub UI",
+		Title = "Open KENJI",
 		CornerRadius = UDim.new(1, 0),
 		StrokeThickness = 3,
 		Enabled = true,
@@ -158,8 +202,8 @@ local Window = WindUI:CreateWindow({
 
 do
 	Window:Tag({
-		Title = "v" .. tostring(WindUI.Version or "1.0"),
-		Icon = "github",
+		Title = "KENJI",
+		Icon = "flame",
 		Color = Color3.fromHex("#1c1c1c"),
 		Border = true,
 	})
@@ -175,7 +219,7 @@ local Red = Color3.fromHex("#EF4F1D")
 local function notifyHub(title, content, duration)
 	pcall(function()
 		WindUI:Notify({
-			Title = tostring(title or "Hub"),
+			Title = tostring(title or "KENJI"),
 			Content = tostring(content or ""),
 			Duration = duration or 3,
 		})
@@ -183,14 +227,44 @@ local function notifyHub(title, content, duration)
 end
 
 -- ==========================================
--- OVERLAY NỔI: GHI CHÚ, DYNAMIC ISLAND & CHAT XUYÊN SERVER
+-- OVERLAY NỔI: BACKGROUND, DYNAMIC ISLAND, GHI CHÚ & CHAT
 -- ==========================================
 local uiParent = (gethui and gethui()) or LocalPlayer:WaitForChild("PlayerGui")
 local OverlayGui = Instance.new("ScreenGui")
-OverlayGui.Name = "ThrowFoodHubOverlay"
+OverlayGui.Name = "KenjiOverlayGui"
 OverlayGui.ResetOnSpawn = false
 OverlayGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 OverlayGui.Parent = uiParent
+
+-- Background chuyển động nhẹ nhàng (ảnh 223.png)
+local BgFrame = Instance.new("Frame")
+BgFrame.Name = "KenjiAnimatedBg"
+BgFrame.Size = UDim2.fromScale(1, 1)
+BgFrame.Position = UDim2.fromScale(0, 0)
+BgFrame.BackgroundTransparency = 1
+BgFrame.ZIndex = 1
+BgFrame.Parent = OverlayGui
+
+local BgImage = Instance.new("ImageLabel")
+BgImage.Name = "SukunaBgImage"
+BgImage.AnchorPoint = Vector2.new(0.5, 0.5)
+BgImage.Position = UDim2.fromScale(0.5, 0.5)
+BgImage.Size = UDim2.fromScale(1.12, 1.12)
+BgImage.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+BgImage.BackgroundTransparency = 0.25
+BgImage.Image = bgAssetId
+BgImage.ImageTransparency = 0.35
+BgImage.ScaleType = Enum.ScaleType.Crop
+BgImage.ZIndex = 1
+BgImage.Parent = BgFrame
+
+local BgGradient = Instance.new("UIGradient")
+BgGradient.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 95, 95)),
+	ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 255, 255)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(115, 165, 255)),
+})
+BgGradient.Parent = BgImage
 
 -- Ghi chú nổi trên màn hình
 local DisplayContainer = Instance.new("Frame")
@@ -256,14 +330,15 @@ do
 	end)
 end
 
--- Dynamic Island giờ VN nhấp nháy
+-- Dynamic Island giờ VN nhấp nháy (kéo tự do lên sát mép trên)
 local DynamicIsland = Instance.new("Frame")
 DynamicIsland.Name = "DynamicIslandClock"
 DynamicIsland.AnchorPoint = Vector2.new(0.5, 0)
-DynamicIsland.Position = UDim2.new(0.5, 0, 0, 6)
+DynamicIsland.Position = UDim2.new(0.5, 0, 0, 0)
 DynamicIsland.Size = UDim2.new(0, 152, 0, 32)
 DynamicIsland.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
 DynamicIsland.BorderSizePixel = 0
+DynamicIsland.Active = true
 DynamicIsland.Visible = true
 DynamicIsland.ZIndex = 80
 DynamicIsland.Parent = OverlayGui
@@ -287,176 +362,200 @@ IslandVnClockLabel.TextYAlignment = Enum.TextYAlignment.Center
 IslandVnClockLabel.ZIndex = 82
 IslandVnClockLabel.Parent = DynamicIsland
 
--- Nút nổi & cửa sổ Chat xuyên server
-local ChatIconBtn = Instance.new("TextButton")
-ChatIconBtn.Name = "ChatIconBtn"
-ChatIconBtn.Position = UDim2.new(0.03, 0, 0.14, 0)
-ChatIconBtn.Size = UDim2.fromOffset(40, 40)
-ChatIconBtn.BackgroundColor3 = Color3.fromRGB(24, 118, 242)
-ChatIconBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-ChatIconBtn.TextSize = 18
-ChatIconBtn.Font = FONT_HEAVY
-ChatIconBtn.Text = "💬"
-ChatIconBtn.Active = true
-ChatIconBtn.Draggable = true
-ChatIconBtn.ZIndex = 74
-ChatIconBtn.Parent = OverlayGui
-Instance.new("UICorner", ChatIconBtn).CornerRadius = UDim.new(1, 0)
+do
+	local draggingIsland = false
+	local islandInput = nil
+	local startPos = Vector2.zero
+	local originUDim = UDim2.new()
+	DynamicIsland.InputBegan:Connect(function(input)
+		if draggingIsland then return end
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			draggingIsland = true
+			islandInput = input
+			startPos = input.Position
+			originUDim = DynamicIsland.Position
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End and input == islandInput then
+					draggingIsland = false
+					islandInput = nil
+				end
+			end)
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input)
+		if not draggingIsland or input ~= islandInput then return end
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			local delta = input.Position - startPos
+			DynamicIsland.Position = UDim2.new(
+				originUDim.X.Scale,
+				originUDim.X.Offset + delta.X,
+				originUDim.Y.Scale,
+				math.max(0, originUDim.Y.Offset + delta.Y)
+			)
+		end
+	end)
+end
 
-local ChatAppFrame = Instance.new("Frame")
-ChatAppFrame.Name = "MessagingAppWindow"
-ChatAppFrame.Size = UDim2.new(0, 272, 0, 344)
-ChatAppFrame.Position = UDim2.new(0.5, -136, 0.18, 0)
-ChatAppFrame.BackgroundColor3 = Color3.fromRGB(15, 17, 24)
-ChatAppFrame.BorderSizePixel = 0
-ChatAppFrame.Active = true
-ChatAppFrame.Draggable = true
-ChatAppFrame.Visible = false
-ChatAppFrame.ZIndex = 75
-ChatAppFrame.Parent = OverlayGui
-Instance.new("UICorner", ChatAppFrame).CornerRadius = UDim.new(0, 18)
+-- ==========================================
+-- HỖ TRỢ KÉO MENU TRÊN CÁC VÙNG TRỐNG (TRỪ CHỮ / NÚT / Ô NHẬP)
+-- ==========================================
+local function isTextOrInteractiveElement(inst)
+	if not inst or not inst:IsA("GuiObject") then return false end
+	if inst:IsA("TextButton") or inst:IsA("ImageButton") or inst:IsA("TextBox") or inst:IsA("ScrollingFrame") then
+		return true
+	end
+	if inst:IsA("TextLabel") then
+		local t = tostring(inst.Text or "")
+		if t:gsub("%s+", "") ~= "" then
+			return true
+		end
+	end
+	return false
+end
 
-local ChatHeader = Instance.new("Frame")
-ChatHeader.Size = UDim2.new(1, 0, 0, 44)
-ChatHeader.BackgroundColor3 = Color3.fromRGB(24, 28, 42)
-ChatHeader.BorderSizePixel = 0
-ChatHeader.ZIndex = 76
-ChatHeader.Parent = ChatAppFrame
-Instance.new("UICorner", ChatHeader).CornerRadius = UDim.new(0, 18)
+local function isPointOverProtectedElement(screenPos, rootGui)
+	local ok, guiObjects = pcall(function()
+		return uiParent:GetGuiObjectsAtPosition(screenPos.X, screenPos.Y)
+	end)
+	if not ok or type(guiObjects) ~= "table" then return false end
+	for _, obj in ipairs(guiObjects) do
+		if rootGui and obj:IsDescendantOf(rootGui) and isTextOrInteractiveElement(obj) then
+			return true
+		end
+	end
+	return false
+end
 
-local ChatTitleLbl = Instance.new("TextLabel")
-ChatTitleLbl.Size = UDim2.new(1, -76, 0, 20)
-ChatTitleLbl.Position = UDim2.new(0, 12, 0, 4)
-ChatTitleLbl.BackgroundTransparency = 1
-ChatTitleLbl.Text = "💬 CHAT XUYÊN SERVER"
-ChatTitleLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
-ChatTitleLbl.TextSize = 11
-ChatTitleLbl.Font = FONT_HEAVY
-ChatTitleLbl.TextXAlignment = Enum.TextXAlignment.Left
-ChatTitleLbl.ZIndex = 77
-ChatTitleLbl.Parent = ChatHeader
+local function attachMenuBlankDrag(targetFrame, rootGui)
+	if not targetFrame or not targetFrame:IsA("GuiObject") then return end
+	local dragging = false
+	local activeInp = nil
+	local startMouse = Vector2.zero
+	local startFramePos = UDim2.new()
 
-local ChatOnlineLbl = Instance.new("TextLabel")
-ChatOnlineLbl.Size = UDim2.new(1, -76, 0, 15)
-ChatOnlineLbl.Position = UDim2.new(0, 12, 0, 24)
-ChatOnlineLbl.BackgroundTransparency = 1
-ChatOnlineLbl.Text = "🟢 1ng"
-ChatOnlineLbl.TextColor3 = Color3.fromRGB(68, 224, 125)
-ChatOnlineLbl.TextSize = 9
-ChatOnlineLbl.Font = FONT_HEAVY
-ChatOnlineLbl.TextXAlignment = Enum.TextXAlignment.Left
-ChatOnlineLbl.ZIndex = 77
-ChatOnlineLbl.Parent = ChatHeader
+	targetFrame.InputBegan:Connect(function(input)
+		if dragging then return end
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			if isPointOverProtectedElement(input.Position, rootGui) then
+				return
+			end
+			dragging = true
+			activeInp = input
+			startMouse = input.Position
+			startFramePos = targetFrame.Position
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End and input == activeInp then
+					dragging = false
+					activeInp = nil
+				end
+			end)
+		end
+	end)
 
-local ChatCloseBtn = Instance.new("TextButton")
-ChatCloseBtn.Size = UDim2.new(0, 26, 0, 26)
-ChatCloseBtn.Position = UDim2.new(1, -36, 0.5, -13)
-ChatCloseBtn.BackgroundColor3 = Color3.fromRGB(220, 60, 75)
-ChatCloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-ChatCloseBtn.Text = "✕"
-ChatCloseBtn.TextSize = 11
-ChatCloseBtn.Font = FONT_HEAVY
-ChatCloseBtn.ZIndex = 78
-ChatCloseBtn.Parent = ChatHeader
-Instance.new("UICorner", ChatCloseBtn).CornerRadius = UDim.new(1, 0)
+	UserInputService.InputChanged:Connect(function(input)
+		if not dragging or input ~= activeInp then return end
+		if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+			local delta = input.Position - startMouse
+			targetFrame.Position = UDim2.new(
+				startFramePos.X.Scale,
+				startFramePos.X.Offset + delta.X,
+				startFramePos.Y.Scale,
+				startFramePos.Y.Offset + delta.Y
+			)
+		end
+	end)
+end
 
-local ChatScroll = Instance.new("ScrollingFrame")
-ChatScroll.Size = UDim2.new(1, -12, 1, -114)
-ChatScroll.Position = UDim2.new(0, 6, 0, 48)
-ChatScroll.BackgroundColor3 = Color3.fromRGB(19, 22, 31)
-ChatScroll.BorderSizePixel = 0
-ChatScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
-ChatScroll.ScrollBarThickness = 3
-ChatScroll.ZIndex = 76
-ChatScroll.Parent = ChatAppFrame
-Instance.new("UICorner", ChatScroll).CornerRadius = UDim.new(0, 12)
+-- ==========================================
+-- THẺ HỒ SƠ GÓC DƯỚI BÊN TRÁI MENU
+-- ==========================================
+local LeftProfileCard = Instance.new("Frame")
+LeftProfileCard.Name = "KenjiLeftProfileCard"
+LeftProfileCard.Size = UDim2.fromOffset(186, 44)
+LeftProfileCard.Position = UDim2.new(0.5, -240, 0.5, 175)
+LeftProfileCard.BackgroundColor3 = Color3.fromRGB(22, 24, 32)
+LeftProfileCard.BackgroundTransparency = 0.12
+LeftProfileCard.BorderSizePixel = 0
+LeftProfileCard.ZIndex = 62
+LeftProfileCard.Parent = OverlayGui
+Instance.new("UICorner", LeftProfileCard).CornerRadius = UDim.new(0, 10)
+local ProfileStroke = Instance.new("UIStroke")
+ProfileStroke.Color = Color3.fromRGB(95, 95, 115)
+ProfileStroke.Thickness = 1
+ProfileStroke.Parent = LeftProfileCard
 
-local ChatScrollLayout = Instance.new("UIListLayout")
-ChatScrollLayout.SortOrder = Enum.SortOrder.LayoutOrder
-ChatScrollLayout.Padding = UDim.new(0, 8)
-ChatScrollLayout.Parent = ChatScroll
+local AvatarCircle = Instance.new("ImageLabel")
+AvatarCircle.Name = "AvatarCircle"
+AvatarCircle.Size = UDim2.fromOffset(32, 32)
+AvatarCircle.Position = UDim2.new(0, 6, 0.5, -16)
+AvatarCircle.BackgroundColor3 = Color3.fromRGB(38, 42, 56)
+AvatarCircle.BorderSizePixel = 0
+AvatarCircle.Image = string.format("rbxthumb://type=AvatarHeadShot&id=%d&width=150&height=150", LocalPlayer.UserId)
+AvatarCircle.ZIndex = 63
+AvatarCircle.Parent = LeftProfileCard
+Instance.new("UICorner", AvatarCircle).CornerRadius = UDim.new(1, 0)
 
-local ReplyPreviewBar = Instance.new("Frame")
-ReplyPreviewBar.Size = UDim2.new(1, -12, 0, 24)
-ReplyPreviewBar.Position = UDim2.new(0, 6, 1, -64)
-ReplyPreviewBar.BackgroundColor3 = Color3.fromRGB(32, 37, 54)
-ReplyPreviewBar.BorderSizePixel = 0
-ReplyPreviewBar.Visible = false
-ReplyPreviewBar.ZIndex = 78
-ReplyPreviewBar.Parent = ChatAppFrame
-Instance.new("UICorner", ReplyPreviewBar).CornerRadius = UDim.new(0, 8)
+local DisplayNameLbl = Instance.new("TextLabel")
+DisplayNameLbl.Name = "DisplayNameLbl"
+DisplayNameLbl.Size = UDim2.new(1, -46, 0, 16)
+DisplayNameLbl.Position = UDim2.new(0, 44, 0, 5)
+DisplayNameLbl.BackgroundTransparency = 1
+DisplayNameLbl.Text = tostring(LocalPlayer.DisplayName or LocalPlayer.Name)
+DisplayNameLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+DisplayNameLbl.TextSize = 11
+DisplayNameLbl.Font = FONT_HEAVY
+DisplayNameLbl.TextXAlignment = Enum.TextXAlignment.Left
+DisplayNameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+DisplayNameLbl.ZIndex = 63
+DisplayNameLbl.Parent = LeftProfileCard
 
-local ReplyPreviewText = Instance.new("TextLabel")
-ReplyPreviewText.Size = UDim2.new(1, -28, 1, 0)
-ReplyPreviewText.Position = UDim2.new(0, 8, 0, 0)
-ReplyPreviewText.BackgroundTransparency = 1
-ReplyPreviewText.TextColor3 = Color3.fromRGB(145, 210, 255)
-ReplyPreviewText.TextSize = 9
-ReplyPreviewText.Font = FONT_HEAVY
-ReplyPreviewText.TextXAlignment = Enum.TextXAlignment.Left
-ReplyPreviewText.TextTruncate = Enum.TextTruncate.AtEnd
-ReplyPreviewText.Text = "↩️ Trả lời..."
-ReplyPreviewText.ZIndex = 79
-ReplyPreviewText.Parent = ReplyPreviewBar
+local AtUsernameLbl = Instance.new("TextLabel")
+AtUsernameLbl.Name = "AtUsernameLbl"
+AtUsernameLbl.Size = UDim2.new(1, -46, 0, 14)
+AtUsernameLbl.Position = UDim2.new(0, 44, 0, 22)
+AtUsernameLbl.BackgroundTransparency = 1
+AtUsernameLbl.Text = "@" .. tostring(LocalPlayer.Name)
+AtUsernameLbl.TextColor3 = Color3.fromRGB(165, 175, 195)
+AtUsernameLbl.TextSize = 9
+AtUsernameLbl.Font = FONT_BOLD
+AtUsernameLbl.TextXAlignment = Enum.TextXAlignment.Left
+AtUsernameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+AtUsernameLbl.ZIndex = 63
+AtUsernameLbl.Parent = LeftProfileCard
 
-local ReplyCancelBtn = Instance.new("TextButton")
-ReplyCancelBtn.Size = UDim2.new(0, 20, 0, 20)
-ReplyCancelBtn.Position = UDim2.new(1, -22, 0.5, -10)
-ReplyCancelBtn.BackgroundColor3 = Color3.fromRGB(200, 60, 75)
-ReplyCancelBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-ReplyCancelBtn.Text = "✕"
-ReplyCancelBtn.TextSize = 9
-ReplyCancelBtn.Font = FONT_HEAVY
-ReplyCancelBtn.ZIndex = 80
-ReplyCancelBtn.Parent = ReplyPreviewBar
-Instance.new("UICorner", ReplyCancelBtn).CornerRadius = UDim.new(1, 0)
+task.spawn(function()
+	while isRunning and LeftProfileCard.Parent do
+		local windRoot = nil
+		for _, g in ipairs(uiParent:GetChildren()) do
+			if g ~= OverlayGui and g:IsA("ScreenGui") then
+				for _, d in ipairs(g:GetDescendants()) do
+					if d:IsA("Frame") and d.AbsoluteSize.X >= 360 and d.AbsoluteSize.Y >= 240 and d.Visible then
+						windRoot = d
+						break
+					end
+				end
+			end
+			if windRoot then break end
+		end
+		if windRoot then
+			LeftProfileCard.Visible = true
+			local ap = windRoot.AbsolutePosition
+			local asz = windRoot.AbsoluteSize
+			local cardW = math.clamp(math.floor(asz.X * 0.25), 148, 215)
+			LeftProfileCard.Size = UDim2.fromOffset(cardW, 44)
+			LeftProfileCard.Position = UDim2.fromOffset(ap.X + 10, ap.Y + asz.Y - 52)
+			attachMenuBlankDrag(windRoot, windRoot)
+		else
+			LeftProfileCard.Visible = false
+		end
+		task.wait(0.25)
+	end
+end)
 
-local ChatInputBar = Instance.new("Frame")
-ChatInputBar.Size = UDim2.new(1, -12, 0, 36)
-ChatInputBar.Position = UDim2.new(0, 6, 1, -40)
-ChatInputBar.BackgroundColor3 = Color3.fromRGB(28, 32, 46)
-ChatInputBar.BorderSizePixel = 0
-ChatInputBar.ZIndex = 76
-ChatInputBar.Parent = ChatAppFrame
-Instance.new("UICorner", ChatInputBar).CornerRadius = UDim.new(0, 14)
-
-local ChatInputBox = Instance.new("TextBox")
-ChatInputBox.Size = UDim2.new(1, -58, 1, -4)
-ChatInputBox.Position = UDim2.new(0, 8, 0, 2)
-ChatInputBox.BackgroundTransparency = 1
-ChatInputBox.Text = ""
-ChatInputBox.PlaceholderText = "Nhắn tin..."
-ChatInputBox.PlaceholderColor3 = Color3.fromRGB(160, 170, 195)
-ChatInputBox.TextColor3 = Color3.fromRGB(255, 255, 255)
-ChatInputBox.TextSize = 10
-ChatInputBox.Font = FONT_HEAVY
-ChatInputBox.TextXAlignment = Enum.TextXAlignment.Left
-ChatInputBox.ClearTextOnFocus = false
-ChatInputBox.ZIndex = 77
-ChatInputBox.Parent = ChatInputBar
-
-local ChatSendBtn = Instance.new("TextButton")
-ChatSendBtn.Size = UDim2.new(0, 46, 0, 26)
-ChatSendBtn.Position = UDim2.new(1, -50, 0.5, -13)
-ChatSendBtn.BackgroundColor3 = Color3.fromRGB(24, 118, 242)
-ChatSendBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-ChatSendBtn.Text = "Gửi"
-ChatSendBtn.TextSize = 10
-ChatSendBtn.Font = FONT_HEAVY
-ChatSendBtn.ZIndex = 78
-ChatSendBtn.Parent = ChatInputBar
-Instance.new("UICorner", ChatSendBtn).CornerRadius = UDim.new(0, 10)
-
-local MsgContextMenu = Instance.new("Frame")
-MsgContextMenu.Size = UDim2.new(1, -16, 0, 34)
-MsgContextMenu.Position = UDim2.new(0, 8, 0, 52)
-MsgContextMenu.BackgroundColor3 = Color3.fromRGB(34, 38, 56)
-MsgContextMenu.BorderSizePixel = 0
-MsgContextMenu.Visible = false
-MsgContextMenu.ZIndex = 86
-MsgContextMenu.Parent = ChatAppFrame
-Instance.new("UICorner", MsgContextMenu).CornerRadius = UDim.new(0, 10)
-
+-- ==========================================
+-- HỆ THỐNG CHAT XUYÊN SERVER (ĐƯA VÀO TAB ĐẦU TRONG MENU)
+-- ==========================================
+local scriptOnlineCount = 1
 local selectedMsgId = nil
 local activeReplyTarget = nil
 local messageStore = {}
@@ -467,38 +566,14 @@ local function getNormalizedEndpointUrl()
 	return (rawUrl:gsub("/+$", ""))
 end
 
+local ChatOnlineStatusRef = nil
+
 local function refreshOnlineCountText()
 	local count = math.max(1, tonumber(scriptOnlineCount) or 1)
-	ChatOnlineLbl.Text = string.format("🟢 %dng", count)
-end
-
-local function clearReplyState()
-	activeReplyTarget = nil
-	ReplyPreviewBar.Visible = false
-	ChatScroll.Size = UDim2.new(1, -12, 1, -114)
-	ChatScroll.Position = UDim2.new(0, 6, 0, 48)
-end
-
-ReplyCancelBtn.MouseButton1Click:Connect(function()
-	playClickSound(1.0)
-	clearReplyState()
-end)
-
-local function refreshReactionsDisplay(msgId)
-	local entry = messageStore[msgId]
-	if not entry or not entry.reactLabel then return end
-	local parts = {}
-	for emoji, cnt in pairs(entry.reactions) do
-		if cnt and cnt > 0 then
-			table.insert(parts, emoji .. " " .. tostring(cnt))
-		end
-	end
-	if #parts > 0 then
-		entry.reactLabel.Text = table.concat(parts, "  ")
-		entry.reactLabel.Visible = true
-	else
-		entry.reactLabel.Text = ""
-		entry.reactLabel.Visible = false
+	if ChatOnlineStatusRef then
+		pcall(function()
+			ChatOnlineStatusRef:SetDesc(string.format("🟢 %dng đang bật script (xuyên server)", count))
+		end)
 	end
 end
 
@@ -566,235 +641,70 @@ local function dispatchChatPacket(packet)
 	end
 end
 
-local function applyReactionToMessage(msgId, emoji, broadcast)
-	local entry = messageStore[msgId]
-	if not entry then return end
-	entry.reactions[emoji] = (entry.reactions[emoji] or 0) + 1
-	refreshReactionsDisplay(msgId)
-	if broadcast then
-		dispatchChatPacket({ kind = "react", msgId = msgId, emoji = emoji })
+local TabChat = Window:Tab({
+	Title = "Chat",
+	Icon = "solar:chat-round-dots-bold",
+	IconColor = Blue,
+	IconShape = "Square",
+	Border = true,
+})
+
+ChatOnlineStatusRef = TabChat:Paragraph({
+	Title = "Chat Xuyên Server",
+	Desc = "🟢 1ng đang bật script (xuyên server)",
+})
+
+local ChatFeedPara = TabChat:Paragraph({
+	Title = "Tin nhắn gần đây",
+	Desc = "Chưa có tin nhắn mới.",
+})
+
+local recentChatLines = {}
+local seenChatIds = {}
+
+local function pushChatLine(sender, text, timeStr)
+	local line = string.format("[%s] %s: %s", tostring(timeStr or getVnShortTime()), tostring(sender or "Người dùng"), tostring(text or ""))
+	table.insert(recentChatLines, line)
+	if #recentChatLines > 10 then
+		table.remove(recentChatLines, 1)
 	end
+	ChatFeedPara:SetDesc(table.concat(recentChatLines, "\n"))
 end
 
-local function removeMessageById(msgId, broadcast)
-	local entry = messageStore[msgId]
-	if not entry then return end
-	if entry.uiRow and entry.uiRow.Parent then
-		entry.uiRow:Destroy()
-	end
-	messageStore[msgId] = nil
-	if selectedMsgId == msgId then
-		selectedMsgId = nil
-		MsgContextMenu.Visible = false
-	end
-	if activeReplyTarget and activeReplyTarget.id == msgId then
-		clearReplyState()
-	end
-	task.defer(function()
-		ChatScroll.CanvasSize = UDim2.new(0, 0, 0, ChatScrollLayout.AbsoluteContentSize.Y + 14)
-	end)
-	if broadcast then
-		dispatchChatPacket({ kind = "delete", msgId = msgId })
-	end
-end
+local draftChatText = ""
+TabChat:Input({
+	Title = "Nhập tin nhắn xuyên server",
+	Value = "",
+	Placeholder = "Gõ nội dung chat...",
+	Callback = function(v)
+		draftChatText = tostring(v or "")
+	end,
+})
 
-local quickEmojis = { "👍", "❤️", "😂", "🔥" }
-for i, emj in ipairs(quickEmojis) do
-	local eb = Instance.new("TextButton")
-	eb.Size = UDim2.new(0, 26, 0, 24)
-	eb.Position = UDim2.new(0, 5 + (i - 1) * 29, 0.5, -12)
-	eb.BackgroundColor3 = Color3.fromRGB(46, 52, 74)
-	eb.TextColor3 = Color3.fromRGB(255, 255, 255)
-	eb.Text = emj
-	eb.TextSize = 12
-	eb.Font = FONT_HEAVY
-	eb.ZIndex = 87
-	eb.Parent = MsgContextMenu
-	Instance.new("UICorner", eb).CornerRadius = UDim.new(1, 0)
-	eb.MouseButton1Click:Connect(function()
-		playClickSound(1.15)
-		if selectedMsgId then applyReactionToMessage(selectedMsgId, emj, true) end
-		MsgContextMenu.Visible = false
-	end)
-end
-
-local CtxReplyBtn = Instance.new("TextButton")
-CtxReplyBtn.Size = UDim2.new(0, 56, 0, 24)
-CtxReplyBtn.Position = UDim2.new(1, -104, 0.5, -12)
-CtxReplyBtn.BackgroundColor3 = Color3.fromRGB(24, 118, 242)
-CtxReplyBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-CtxReplyBtn.Text = "↩️ Trả lời"
-CtxReplyBtn.TextSize = 8
-CtxReplyBtn.Font = FONT_HEAVY
-CtxReplyBtn.ZIndex = 87
-CtxReplyBtn.Parent = MsgContextMenu
-Instance.new("UICorner", CtxReplyBtn).CornerRadius = UDim.new(0, 6)
-
-local CtxDeleteBtn = Instance.new("TextButton")
-CtxDeleteBtn.Size = UDim2.new(0, 42, 0, 24)
-CtxDeleteBtn.Position = UDim2.new(1, -45, 0.5, -12)
-CtxDeleteBtn.BackgroundColor3 = Color3.fromRGB(220, 60, 75)
-CtxDeleteBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-CtxDeleteBtn.Text = "🗑️ Xóa"
-CtxDeleteBtn.TextSize = 8
-CtxDeleteBtn.Font = FONT_HEAVY
-CtxDeleteBtn.ZIndex = 87
-CtxDeleteBtn.Parent = MsgContextMenu
-Instance.new("UICorner", CtxDeleteBtn).CornerRadius = UDim.new(0, 6)
-
-CtxReplyBtn.MouseButton1Click:Connect(function()
-	playClickSound(1.05)
-	if selectedMsgId and messageStore[selectedMsgId] then
-		local d = messageStore[selectedMsgId].data
-		activeReplyTarget = { id = selectedMsgId, sender = d.senderName or "Người dùng", text = d.text or "" }
-		ReplyPreviewText.Text = string.format("↩️ Trả lời %s: %s", activeReplyTarget.sender, activeReplyTarget.text)
-		ReplyPreviewBar.Visible = true
-		ChatScroll.Size = UDim2.new(1, -12, 1, -138)
-		ChatScroll.Position = UDim2.new(0, 6, 0, 48)
-	end
-	MsgContextMenu.Visible = false
-end)
-
-CtxDeleteBtn.MouseButton1Click:Connect(function()
-	playClickSound(1.05)
-	if selectedMsgId then
-		local targetId = selectedMsgId
-		MsgContextMenu.Visible = false
-		removeMessageById(targetId, true)
-	end
-end)
-
-local function attachHoldOrTap(targetObj, msgId)
-	targetObj.Active = true
-	local holdToken = 0
-	targetObj.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			holdToken = holdToken + 1
-			local curToken = holdToken
-			task.delay(0.38, function()
-				if holdToken == curToken and messageStore[msgId] then
-					playClickSound(1.2)
-					selectedMsgId = msgId
-					MsgContextMenu.Visible = true
-				end
-			end)
-		end
-	end)
-	targetObj.InputEnded:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-			holdToken = holdToken + 1
-		end
-	end)
-end
-
-local function renderChatMessage(msgData, shouldNotifySound)
-	local msgId = tostring(msgData.msgId or HttpService:GenerateGUID(false))
-	if messageStore[msgId] then return end
-
-	local isOutgoing = (tonumber(msgData.userId) == LocalPlayer.UserId) or (msgData.isLocalSelf == true)
-	chatOrderCounter = chatOrderCounter + 1
-
-	local row = Instance.new("Frame")
-	row.Name = "MsgRow_" .. msgId
-	row.LayoutOrder = chatOrderCounter
-	row.Size = UDim2.new(1, -4, 0, 56)
-	row.BackgroundTransparency = 1
-	row.ZIndex = 77
-	row.Parent = ChatScroll
-
-	local bubbleWidth = 196
-	local bubble = Instance.new("Frame")
-	bubble.Size = UDim2.new(0, bubbleWidth, 0, 44)
-	bubble.Position = UDim2.new(isOutgoing and 1 or 0, isOutgoing and -bubbleWidth or 4, 0, 0)
-	bubble.BackgroundColor3 = isOutgoing and Color3.fromRGB(24, 118, 242) or Color3.fromRGB(38, 42, 60)
-	bubble.BorderSizePixel = 0
-	bubble.ZIndex = 78
-	bubble.Parent = row
-	Instance.new("UICorner", bubble).CornerRadius = UDim.new(0, 12)
-
-	local metaLbl = Instance.new("TextLabel")
-	metaLbl.Size = UDim2.new(1, -12, 0, 13)
-	metaLbl.Position = UDim2.new(0, 6, 0, 3)
-	metaLbl.BackgroundTransparency = 1
-	metaLbl.TextColor3 = isOutgoing and Color3.fromRGB(215, 238, 255) or Color3.fromRGB(165, 210, 255)
-	metaLbl.TextSize = 8
-	metaLbl.Font = FONT_HEAVY
-	metaLbl.TextXAlignment = isOutgoing and Enum.TextXAlignment.Right or Enum.TextXAlignment.Left
-	metaLbl.Text = string.format("%s • %s", tostring(msgData.senderName or "Người chơi"), tostring(msgData.timeStr or getVnShortTime()))
-	metaLbl.ZIndex = 79
-	metaLbl.Parent = bubble
-
-	local yOffset = 16
-	if msgData.replyTo and tostring(msgData.replyTo.text or "") ~= "" then
-		local quoteLbl = Instance.new("TextLabel")
-		quoteLbl.Size = UDim2.new(1, -12, 0, 15)
-		quoteLbl.Position = UDim2.new(0, 6, 0, yOffset)
-		quoteLbl.BackgroundColor3 = isOutgoing and Color3.fromRGB(16, 86, 185) or Color3.fromRGB(28, 31, 45)
-		quoteLbl.TextColor3 = Color3.fromRGB(220, 235, 255)
-		quoteLbl.TextSize = 8
-		quoteLbl.Font = FONT_BOLD
-		quoteLbl.TextXAlignment = Enum.TextXAlignment.Left
-		quoteLbl.TextTruncate = Enum.TextTruncate.AtEnd
-		quoteLbl.Text = " ↩️ " .. tostring(msgData.replyTo.sender or "") .. ": " .. tostring(msgData.replyTo.text or "")
-		quoteLbl.ZIndex = 79
-		quoteLbl.Parent = bubble
-		Instance.new("UICorner", quoteLbl).CornerRadius = UDim.new(0, 5)
-		yOffset = yOffset + 17
-	end
-
-	local bodyLbl = Instance.new("TextLabel")
-	bodyLbl.Size = UDim2.new(1, -12, 0, 20)
-	bodyLbl.Position = UDim2.new(0, 6, 0, yOffset)
-	bodyLbl.BackgroundTransparency = 1
-	bodyLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
-	bodyLbl.TextSize = 10
-	bodyLbl.Font = FONT_HEAVY
-	bodyLbl.TextWrapped = true
-	bodyLbl.TextXAlignment = Enum.TextXAlignment.Left
-	bodyLbl.TextYAlignment = Enum.TextYAlignment.Top
-	bodyLbl.Text = tostring(msgData.text or "")
-	bodyLbl.ZIndex = 79
-	bodyLbl.Parent = bubble
-
-	local reactLbl = Instance.new("TextLabel")
-	reactLbl.Size = UDim2.new(0, bubbleWidth, 0, 15)
-	reactLbl.Position = UDim2.new(isOutgoing and 1 or 0, isOutgoing and -bubbleWidth or 4, 1, -15)
-	reactLbl.BackgroundColor3 = Color3.fromRGB(30, 34, 48)
-	reactLbl.TextColor3 = Color3.fromRGB(255, 235, 130)
-	reactLbl.TextSize = 9
-	reactLbl.Font = FONT_HEAVY
-	reactLbl.TextXAlignment = isOutgoing and Enum.TextXAlignment.Right or Enum.TextXAlignment.Left
-	reactLbl.Text = ""
-	reactLbl.Visible = false
-	reactLbl.ZIndex = 80
-	reactLbl.Parent = row
-	Instance.new("UICorner", reactLbl).CornerRadius = UDim.new(0, 7)
-
-	messageStore[msgId] = { uiRow = row, data = msgData, reactions = {}, reactLabel = reactLbl }
-	if type(msgData.reactions) == "table" then
-		for emoji, cnt in pairs(msgData.reactions) do
-			messageStore[msgId].reactions[emoji] = tonumber(cnt) or 0
-		end
-		refreshReactionsDisplay(msgId)
-	end
-
-	attachHoldOrTap(bubble, msgId)
-	attachHoldOrTap(row, msgId)
-
-	if shouldNotifySound and not isOutgoing then
-		playClickSound(1.25)
-	end
-
-	task.defer(function()
-		local textH = math.max(18, bodyLbl.TextBounds.Y + 4)
-		bodyLbl.Size = UDim2.new(1, -12, 0, textH)
-		local bubbleH = yOffset + textH + 6
-		bubble.Size = UDim2.new(0, bubbleWidth, 0, bubbleH)
-		row.Size = UDim2.new(1, -4, 0, bubbleH + 16)
-		ChatScroll.CanvasSize = UDim2.new(0, 0, 0, ChatScrollLayout.AbsoluteContentSize.Y + 14)
-		ChatScroll.CanvasPosition = Vector2.new(0, math.max(0, ChatScroll.CanvasSize.Y.Offset - ChatScroll.AbsoluteSize.Y))
-	end)
-end
+TabChat:Button({
+	Title = "Gửi tin nhắn",
+	Color = Blue,
+	Callback = function()
+		playClickSound(1.1)
+		local clean = draftChatText:gsub("^%s+", ""):gsub("%s+$", "")
+		if clean == "" then return end
+		local msgId = HttpService:GenerateGUID(false)
+		seenChatIds[msgId] = true
+		local msgPayload = {
+			msgId = msgId,
+			userId = LocalPlayer.UserId,
+			senderName = LocalPlayer.DisplayName,
+			text = clean,
+			timeStr = getVnShortTime(),
+		}
+		pushChatLine(msgPayload.senderName, msgPayload.text, msgPayload.timeStr)
+		dispatchChatPacket({
+			packetId = "c_" .. msgId,
+			kind = "chat",
+			msgData = msgPayload,
+		})
+	end,
+})
 
 local processedPacketIds = {}
 local function handleIncomingPacket(payload)
@@ -804,16 +714,12 @@ local function handleIncomingPacket(payload)
 		if processedPacketIds[payload.packetId] then return end
 		processedPacketIds[payload.packetId] = true
 	end
-
-	local senderUid = payload.fromUserId or payload.userId or (payload.msgData and payload.msgData.userId)
-	if payload.kind == "chat" and payload.msgData then
-		renderChatMessage(payload.msgData, true)
-	elseif payload.kind == "react" and payload.msgId and payload.emoji then
-		if tonumber(senderUid) ~= LocalPlayer.UserId then
-			applyReactionToMessage(payload.msgId, payload.emoji, false)
-		end
-	elseif payload.kind == "delete" and payload.msgId then
-		removeMessageById(payload.msgId, false)
+	if payload.kind == "chat" and type(payload.msgData) == "table" then
+		local mid = tostring(payload.msgData.msgId or "")
+		if mid ~= "" and seenChatIds[mid] then return end
+		if mid ~= "" then seenChatIds[mid] = true end
+		pushChatLine(payload.msgData.senderName, payload.msgData.text, payload.msgData.timeStr)
+		playClickSound(1.25)
 	end
 end
 
@@ -839,7 +745,15 @@ task.spawn(function()
 				local items = data.events or data.messages or data
 				if type(items) == "table" then
 					for _, pkt in ipairs(items) do
-						handleIncomingPacket(pkt)
+						if type(pkt) == "table" and pkt.msgId and not pkt.kind then
+							local mid = tostring(pkt.msgId)
+							if not seenChatIds[mid] then
+								seenChatIds[mid] = true
+								pushChatLine(pkt.senderName, pkt.text, pkt.timeStr)
+							end
+						else
+							handleIncomingPacket(pkt)
+						end
 					end
 				end
 			end
@@ -848,55 +762,8 @@ task.spawn(function()
 	end
 end)
 
-renderChatMessage({
-	msgId = "welcome_1",
-	userId = 1,
-	senderName = "Hệ thống",
-	text = "Đã kết nối WindUI & Worker chat xuyên server (🟢 xng).",
-	timeStr = getVnShortTime(),
-}, false)
-
-local function sendChatMessage()
-	local msg = tostring(ChatInputBox.Text or ""):gsub("^%s+", ""):gsub("%s+$", "")
-	if msg == "" then return end
-	ChatInputBox.Text = ""
-
-	local msgPayload = {
-		msgId = HttpService:GenerateGUID(false),
-		userId = LocalPlayer.UserId,
-		senderName = LocalPlayer.DisplayName,
-		text = msg,
-		timeStr = getVnShortTime(),
-		replyTo = activeReplyTarget,
-	}
-	clearReplyState()
-	renderChatMessage(msgPayload, false)
-
-	dispatchChatPacket({
-		packetId = "c_" .. msgPayload.msgId,
-		kind = "chat",
-		msgData = msgPayload,
-	})
-end
-
-ChatSendBtn.MouseButton1Click:Connect(function() playClickSound(1.1); sendChatMessage() end)
-ChatInputBox.FocusLost:Connect(function(enterPressed)
-	if enterPressed then playClickSound(1.1); sendChatMessage() end
-end)
-ChatIconBtn.MouseButton1Click:Connect(function()
-	playClickSound(1.05)
-	ChatAppFrame.Visible = not ChatAppFrame.Visible
-	MsgContextMenu.Visible = false
-	refreshOnlineCountText()
-end)
-ChatCloseBtn.MouseButton1Click:Connect(function()
-	playClickSound(1.0)
-	ChatAppFrame.Visible = false
-	MsgContextMenu.Visible = false
-end)
-
 -- ==========================================
--- CÁC TAB CHÍNH CỦA SCRIPT TRÊN WINDUI
+-- TAB HOME
 -- ==========================================
 local TabHome = Window:Tab({
 	Title = "Home",
@@ -941,6 +808,9 @@ TabHome:Button({
 	end,
 })
 
+-- ==========================================
+-- TAB HOP SEVER (NÚT ^ / v + CHỌN XONG HIỆN JOBID + NÚT TÌM/JOIN + DANH SÁCH)
+-- ==========================================
 local TabHop = Window:Tab({
 	Title = "Hop Sever",
 	Icon = "solar:square-transfer-horizontal-bold",
@@ -949,23 +819,25 @@ local TabHop = Window:Tab({
 	Border = true,
 })
 
-local HopStatusPara = TabHop:Paragraph({
-	Title = "Trạng thái Hop Server",
-	Desc = "Chọn loại server để tìm danh sách",
-})
-
-local targetJobIdText = ""
-TabHop:Input({
-	Title = "Nhập JobId Cần Join",
-	Value = "",
-	Placeholder = "Dán JobId tại đây...",
-	Callback = function(v)
-		targetJobIdText = tostring(v or "")
-	end,
-})
-
 local isHopping = false
 local lastHopTag = "SEVER"
+local isHopDropdownOpen = false
+local selectedHopMode = "one_player"
+local selectedHopLabel = "Tìm sever 1 người"
+local targetJobIdText = ""
+
+local HopHeaderPara = TabHop:Paragraph({
+	Title = "Tìm sever  [ ^ ]",
+	Desc = "Bấm nút v để mở: Tìm sever 1 người / ping thấp / cũ",
+})
+
+local HopToggleBtn
+local ModeOneBtn
+local ModePingBtn
+local ModeOldBtn
+local JobPasteInput
+local FindOrJoinSelectedBtn
+local ServerListPara
 
 local function rawHttpGet(url)
 	if httpRequest then
@@ -1039,19 +911,19 @@ local function teleportToJob(jobId, labelHint)
 	local cleanId = tostring(jobId or ""):gsub("^%s+", ""):gsub("%s+$", "")
 	lastHopTag = string.upper(labelHint or "JOBID")
 	local function tryStandardTeleport()
-		HopStatusPara:SetDesc("Đang đổi server tự động...")
+		ServerListPara:SetDesc("Đang đổi server tự động...")
 		local ok1, err1 = pcall(function() TeleportService:Teleport(game.PlaceId, LocalPlayer) end)
 		if ok1 then return true end
 		local ok2, err2 = pcall(function() TeleportService:Teleport(game.PlaceId) end)
 		if ok2 then return true end
-		HopStatusPara:SetDesc("Không thể teleport: " .. tostring(err2 or err1))
+		ServerListPara:SetDesc("Không thể teleport: " .. tostring(err2 or err1))
 		return false
 	end
 	if cleanId == "" then tryStandardTeleport(); return end
-	HopStatusPara:SetDesc("Đang Join " .. lastHopTag .. "...")
+	ServerListPara:SetDesc("Đang Join " .. lastHopTag .. "...")
 	local ok, err = pcall(function() TeleportService:TeleportToPlaceInstance(game.PlaceId, cleanId, LocalPlayer) end)
 	if not ok then
-		HopStatusPara:SetDesc("Lỗi JobId (" .. tostring(err):sub(1, 20) .. ") -> Đổi server...")
+		ServerListPara:SetDesc("Lỗi JobId (" .. tostring(err):sub(1, 20) .. ") -> Đổi server...")
 		task.wait(0.35)
 		tryStandardTeleport()
 	end
@@ -1059,7 +931,7 @@ end
 
 TeleportService.TeleportInitFailed:Connect(function(player, teleportResult, errorMessage)
 	if player == LocalPlayer then
-		HopStatusPara:SetDesc(string.format(
+		ServerListPara:SetDesc(string.format(
 			"%s FAIL (%s): %s",
 			tostring(lastHopTag),
 			tostring(teleportResult and teleportResult.Name or teleportResult),
@@ -1068,75 +940,155 @@ TeleportService.TeleportInitFailed:Connect(function(player, teleportResult, erro
 	end
 end)
 
-local function loadServersByMode(mode)
+local function syncHopDropdownUi()
+	local arrow = isHopDropdownOpen and "v" or "^"
+	HopHeaderPara:SetTitle("Tìm sever  [" .. arrow .. "]")
+	if HopToggleBtn then
+		HopToggleBtn:SetTitle(isHopDropdownOpen and "Đóng danh sách tìm sever  [v]" or "Mở danh sách tìm sever  [^]")
+	end
+	for _, b in ipairs({ ModeOneBtn, ModePingBtn, ModeOldBtn }) do
+		if b and b.UIElements and b.UIElements.Main then
+			b.UIElements.Main.Visible = isHopDropdownOpen
+		end
+	end
+end
+
+local function scanServersForMode(mode, labelText)
 	if isHopping then return end
 	isHopping = true
-	local modeName = mode == "one_player" and "Server ít người" or (mode == "low_ping" and "Server ping thấp" or "Server cũ")
-	HopStatusPara:SetDesc("Đang tải " .. modeName .. "...")
+	selectedHopMode = mode
+	selectedHopLabel = labelText
+	ServerListPara:SetDesc("Đang quét " .. labelText .. "...")
 	task.spawn(function()
 		local sortOrder = (mode == "old_server") and "Desc" or "Asc"
 		local servers, err = fetchPublicServers(3, sortOrder)
 		if not servers then
-			HopStatusPara:SetDesc("Lỗi: " .. tostring(err))
+			ServerListPara:SetDesc("Lỗi: " .. tostring(err))
 			isHopping = false
 			return
 		end
 		if #servers == 0 then
-			HopStatusPara:SetDesc("Không có server công khai khác")
+			ServerListPara:SetDesc("Không có server công khai khác")
 			isHopping = false
 			return
 		end
 		local list = {}
 		if mode == "one_player" then
 			table.sort(servers, function(a, b) return (tonumber(a.playing) or 999999) < (tonumber(b.playing) or 999999) end)
-			for i = 1, math.min(6, #servers) do table.insert(list, servers[i]) end
+			for i = 1, math.min(8, #servers) do table.insert(list, servers[i]) end
 		elseif mode == "low_ping" then
 			for _, srv in ipairs(servers) do
 				if srv.ping ~= nil then table.insert(list, srv) end
 			end
 			table.sort(list, function(a, b) return (tonumber(a.ping) or 999999) < (tonumber(b.ping) or 999999) end)
-			local top6 = {}
-			for i = 1, math.min(6, #list) do table.insert(top6, list[i]) end
-			list = top6
+			local top8 = {}
+			for i = 1, math.min(8, #list) do table.insert(top8, list[i]) end
+			list = top8
 		else
-			for i = 1, math.min(6, #servers) do table.insert(list, servers[i]) end
+			for i = 1, math.min(8, #servers) do table.insert(list, servers[i]) end
 		end
+
 		if #list > 0 then
-			local picked = list[1]
-			targetJobIdText = tostring(picked.id)
-			HopStatusPara:SetDesc(string.format(
-				"%s: %d server | Gợi ý #%s (%s người | %sms) - Bấm Join JobId",
-				modeName,
-				#servers,
-				tostring(picked.id):sub(1, 8),
-				tostring(picked.playing or "?"),
-				tostring(picked.ping or "?")
-			))
+			targetJobIdText = tostring(list[1].id)
+			if JobPasteInput and JobPasteInput.Set then
+				pcall(function() JobPasteInput:Set(targetJobIdText) end)
+			end
+			local lines = { labelText .. " (" .. tostring(#list) .. " sever):" }
+			for idx, srv in ipairs(list) do
+				table.insert(lines, string.format(
+					"#%d | %s người | %sms | %s",
+					idx,
+					tostring(srv.playing or "?"),
+					tostring(srv.ping or "?"),
+					tostring(srv.id):sub(1, 14)
+				))
+			end
+			ServerListPara:SetDesc(table.concat(lines, "\n"))
 		else
-			HopStatusPara:SetDesc("Không lọc được danh sách phù hợp")
+			ServerListPara:SetDesc("Không tìm thấy server phù hợp")
 		end
 		isHopping = false
 	end)
 end
 
-TabHop:Button({
-	Title = "Tìm Server Ít Người",
-	Callback = function() playClickSound(1.05); loadServersByMode("one_player") end,
-})
-TabHop:Button({
-	Title = "Tìm Server Ping Thấp",
-	Callback = function() playClickSound(1.05); loadServersByMode("low_ping") end,
-})
-TabHop:Button({
-	Title = "Tìm Server Cũ",
-	Callback = function() playClickSound(1.05); loadServersByMode("old_server") end,
-})
-TabHop:Button({
-	Title = "Join JobId Đã Nhập",
-	Color = Blue,
-	Callback = function() playClickSound(1.05); teleportToJob(targetJobIdText, "JOBID") end,
+local function selectModeAndCollapse(mode, labelText)
+	playClickSound(1.05)
+	selectedHopMode = mode
+	selectedHopLabel = labelText
+	isHopDropdownOpen = false
+	syncHopDropdownUi()
+	if FindOrJoinSelectedBtn then
+		FindOrJoinSelectedBtn:SetTitle(labelText .. " / Join Job")
+	end
+	scanServersForMode(mode, labelText)
+end
+
+HopToggleBtn = TabHop:Button({
+	Title = "Mở danh sách tìm sever  [^]",
+	Callback = function()
+		playClickSound(1.0)
+		isHopDropdownOpen = not isHopDropdownOpen
+		syncHopDropdownUi()
+	end,
 })
 
+ModeOneBtn = TabHop:Button({
+	Title = "Tìm sever 1 người",
+	Callback = function() selectModeAndCollapse("one_player", "Tìm sever 1 người") end,
+})
+
+ModePingBtn = TabHop:Button({
+	Title = "Tìm sever ping thấp",
+	Callback = function() selectModeAndCollapse("low_ping", "Tìm sever ping thấp") end,
+})
+
+ModeOldBtn = TabHop:Button({
+	Title = "Tìm sever cũ",
+	Callback = function() selectModeAndCollapse("old_server", "Tìm sever cũ") end,
+})
+
+JobPasteInput = TabHop:Input({
+	Title = "Chỗ dán job",
+	Value = "",
+	Placeholder = "Dán JobId tại đây...",
+	Callback = function(v)
+		targetJobIdText = tostring(v or "")
+	end,
+})
+
+FindOrJoinSelectedBtn = TabHop:Button({
+	Title = "Tìm sever 1 người / Join Job",
+	Color = Blue,
+	Callback = function()
+		playClickSound(1.1)
+		local pasted = targetJobIdText:gsub("^%s+", ""):gsub("%s+$", "")
+		if pasted ~= "" then
+			teleportToJob(pasted, "JOIN JOB")
+		else
+			scanServersForMode(selectedHopMode, selectedHopLabel)
+		end
+	end,
+})
+
+ServerListPara = TabHop:Paragraph({
+	Title = "Danh sách các sever",
+	Desc = "Chưa có dữ liệu server.",
+})
+
+TabHop:Button({
+	Title = "Join server đầu tiên (Join)",
+	Color = Green,
+	Callback = function()
+		playClickSound(1.1)
+		teleportToJob(targetJobIdText, "JOIN")
+	end,
+})
+
+task.defer(syncHopDropdownUi)
+
+-- ==========================================
+-- TAB HUB
+-- ==========================================
 local TabHub = Window:Tab({
 	Title = "Hub",
 	Icon = "solar:cursor-square-bold",
@@ -1171,7 +1123,7 @@ for _, item in ipairs(CustomHubScripts) do
 			local ok, err = pcall(function() executeHubItem(item) end)
 			if ok then
 				HubStatusPara:SetDesc("Đã chạy: " .. sName)
-				notifyHub("Hub", "Đã chạy " .. sName, 2.5)
+				notifyHub("KENJI", "Đã chạy " .. sName, 2.5)
 			else
 				HubStatusPara:SetDesc("Lỗi: " .. tostring(err):sub(1, 36))
 				notifyHub("Lỗi Hub", tostring(err):sub(1, 36), 3)
@@ -1180,6 +1132,9 @@ for _, item in ipairs(CustomHubScripts) do
 	})
 end
 
+-- ==========================================
+-- TAB GHI CHÚ
+-- ==========================================
 local TabNote = Window:Tab({
 	Title = "Ghi chú",
 	Icon = "solar:file-text-bold",
@@ -1287,7 +1242,7 @@ TabNote:Toggle({
 })
 
 -- ==========================================
--- VÒNG LẶP CẬP NHẬT TRẠNG THÁI & HIỆU ỨNG
+-- VÒNG LẶP CẬP NHẬT TRẠNG THÁI & CHUYỂN ĐỘNG NỀN
 -- ==========================================
 local frameCount = 0
 local lastFpsUpdate = tick()
@@ -1296,6 +1251,11 @@ local noteTickCount = 0
 
 RunService.RenderStepped:Connect(function(dt)
 	local now = tick()
+
+	if BgImage.Visible then
+		BgImage.Position = UDim2.new(0.5, math.sin(now * 0.65) * 10, 0.5, math.cos(now * 0.45) * 8)
+		BgGradient.Rotation = (BgGradient.Rotation + dt * 16) % 360
+	end
 
 	if isNoteShowing then
 		noteTickCount = noteTickCount + dt
@@ -1347,4 +1307,4 @@ RunService.RenderStepped:Connect(function(dt)
 	end
 end)
 
-notifyHub("Throw Food Hub", "Đã khởi chạy giao diện WindUI", 3)
+notifyHub("KENJI", "Đã tải giao diện KENJI hoàn chỉnh", 3)
