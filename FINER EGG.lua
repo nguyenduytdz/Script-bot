@@ -1,9 +1,11 @@
--- [[ BLOX FRUITS CHEST FARM - FIX LOOP 1 SPOT & FALSE CHESTS ]] --
+-- [[ BLOX FRUITS INSTANT TELEPORT CHEST FARM + ISLAND SCAN + FAST HOP ]] --
 
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local CollectionService = game:GetService("CollectionService")
+local TeleportService = game:GetService("TeleportService")
+local HttpService = game:GetService("HttpService")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
@@ -13,25 +15,139 @@ if playerGui:FindFirstChild("ChestFarmMenuGui") then
 end
 
 local CONFIG = {
-	BaseDelay = 0.45,
-	RandomJitter = 0.15,
-	StepDistance = 260,
-	StepDelay = 0.06,
-	HeightOffset = 1.6,
-	MaxTimePerChest = 1.8,        -- Tối đa 1.8s cho 1 rương để không đứng lì 1 chỗ
-	RevisitCooldown = 45,         -- Thời gian chờ trước khi xét lại rương cũ
-	MaxAttemptsPerSpot = 2,       -- Nếu lặp lại 1 vị trí quá 2 lần sẽ chặn tạm vị trí đó
-	BlockDuration = 90,           -- Chặn tọa độ bị lặp trong 90 giây
-	MaxChestSize = 14,            -- Rương thật không thể to như nguyên hòn đảo/sàn nhà
-	DisableCollision = true,
+	TeleportDelay = 0.28,         -- Thời gian nghỉ giữa mỗi lần tele thẳng vào rương
+	HeightOffset = 1.2,           -- Tele thẳng vào ngay tâm/trên rương
+	MaxTimePerChest = 1.2,        -- Thời gian tối đa xử lý 1 rương trước khi chuyển rương khác
+	MaxChestSize = 14,            -- Loại bỏ các part lớn như đảo/sàn nhà
+	DisableCollision = true,      -- Tắt va chạm nhân vật để tele xuyên vật cản mượt
+	IslandScanWait = 0.65,        -- Thời gian chờ map tải rương khi tele tới tọa độ đảo mới
+	PreferLowPlayerServer = true, -- Ưu tiên server ít người khi Hop
 }
 
+-- Tọa độ các cụm đảo theo từng Sea để kích hoạt StreamingEnabled tải rương toàn map
+local SEA_WAYPOINTS = {
+	-- Sea 1 (PlaceId: 2753915549)
+	[2753915549] = {
+		Vector3.new(1071, 16, 1426),     -- Starter Island / Marine
+		Vector3.new(-1603, 36, 145),     -- Jungle
+		Vector3.new(-1181, 4, 3803),     -- Pirate Village
+		Vector3.new(944, 20, 4373),      -- Desert
+		Vector3.new(-4607, 872, -1667),  -- Skylands
+		Vector3.new(4851, 5, 718),       -- Prison
+		Vector3.new(-1442, 62, -2832),   -- Colosseum
+		Vector3.new(-5231, 8, 8500),     -- Magma Village
+		Vector3.new(61163, 11, 1819),    -- Underwater City
+		Vector3.new(5244, 38, 4050),     -- Fountain City
+	},
+	-- Sea 2 (PlaceId: 4442272183)
+	[4442272183] = {
+		Vector3.new(-11, 29, 2771),      -- Kingdom of Rose
+		Vector3.new(-2272, 72, -3156),   -- Green Zone
+		Vector3.new(-5411, 48, -721),    -- Graveyard
+		Vector3.new(753, 408, -5274),    -- Snow Mountain
+		Vector3.new(-5924, 15, -4530),   -- Hot and Cold
+		Vector3.new(-3052, 239, -10191), -- Cursed Ship
+		Vector3.new(5749, 28, -6421),    -- Ice Castle
+		Vector3.new(-5084, 314, -3150),  -- Forgotten Island
+	},
+	-- Sea 3 (PlaceId: 7449423635)
+	[7449423635] = {
+		Vector3.new(-288, 73, 5342),     -- Port Town
+		Vector3.new(5730, 601, -282),    -- Hydra Island
+		Vector3.new(2828, 442, -911),    -- Great Tree
+		Vector3.new(-11993, 331, -8844), -- Floating Turtle
+		Vector3.new(-5073, 314, -3150),  -- Castle on the Sea
+		Vector3.new(-9515, 142, 5537),   -- Haunted Castle
+		Vector3.new(-2097, 38, -10192),  -- Sea of Treats / Cake Land
+		Vector3.new(-16269, 23, 1371),   -- Tiki Outpost
+	}
+}
+
+-- ================= HÀM ĐỔI SERVER NHANH (FAST SERVER HOP) =================
+local isHopping = false
+local visitedServers = { [game.JobId] = true }
+
+local function fastServerHop(statusCallback)
+	if isHopping then return end
+	isHopping = true
+
+	if statusCallback then
+		statusCallback("Đang tìm server mới...")
+	end
+
+	local placeId = game.PlaceId
+	local currentJobId = game.JobId
+
+	task.spawn(function()
+		local servers = {}
+		local sortOrder = CONFIG.PreferLowPlayerServer and "Asc" or "Desc"
+		local url = string.format(
+			"https://games.roblox.com/v1/games/%d/servers/Public?sortOrder=%s&limit=100",
+			placeId,
+			sortOrder
+		)
+
+		local ok, response = pcall(function()
+			return game:HttpGet(url)
+		end)
+
+		if ok and response then
+			local decodeOk, data = pcall(function()
+				return HttpService:JSONDecode(response)
+			end)
+
+			if decodeOk and data and type(data.data) == "table" then
+				for _, srv in ipairs(data.data) do
+					if type(srv) == "table"
+						and srv.id
+						and srv.id ~= currentJobId
+						and not visitedServers[srv.id]
+						and tonumber(srv.playing)
+						and tonumber(srv.maxPlayers)
+						and srv.playing < srv.maxPlayers then
+						table.insert(servers, srv)
+					end
+				end
+			end
+		end
+
+		if #servers > 0 then
+			local poolSize = math.min(#servers, 15)
+			local chosen = servers[math.random(1, poolSize)]
+			visitedServers[chosen.id] = true
+
+			if statusCallback then
+				statusCallback(string.format("Đang nhảy server (%d/%d)...", chosen.playing, chosen.maxPlayers))
+			end
+
+			pcall(function()
+				TeleportService:TeleportToPlaceInstance(placeId, chosen.id, player)
+			end)
+		else
+			if statusCallback then
+				statusCallback("Đang chuyển server dự phòng...")
+			end
+			pcall(function()
+				TeleportService:Teleport(placeId, player)
+			end)
+		end
+
+		task.wait(4)
+		isHopping = false
+	end)
+end
+
+TeleportService.TeleportInitFailed:Connect(function()
+	isHopping = false
+	task.wait(0.2)
+	fastServerHop()
+end)
+
 -- ================= CHỐNG LẶP LẠI 1 VỊ TRÍ =================
-local spotAttempts = {}   -- [key] = { count = number, lastTime = number }
-local blockedSpots = {}   -- [key] = expireClock
+local spotAttempts = {}
+local blockedSpots = {}
 
 local function getSpotKey(pos)
-	-- Làm tròn tọa độ theo lưới 18 studs để nhận diện cùng 1 chỗ bị lặp
 	local gx = math.floor(pos.X / 18 + 0.5)
 	local gy = math.floor(pos.Y / 18 + 0.5)
 	local gz = math.floor(pos.Z / 18 + 0.5)
@@ -63,16 +179,16 @@ local function recordSpotVisit(pos)
 	entry.count += 1
 	entry.lastTime = now
 
-	if entry.count >= CONFIG.MaxAttemptsPerSpot then
-		blockedSpots[key] = now + CONFIG.BlockDuration
+	if entry.count >= 2 then
+		blockedSpots[key] = now + 90
 		spotAttempts[key] = nil
-		return true -- Báo hiệu vị trí này vừa bị đưa vào danh sách chặn lặp
+		return true
 	end
 
 	return false
 end
 
--- ================= HÀM HỖ TRỢ NHÂN VẬT & RƯƠNG =================
+-- ================= HÀM HỖ TRỢ NHÂN VẬT & TELE THẲNG =================
 local function getCharacterParts()
 	local character = player.Character
 	if not character or not character.Parent then return nil, nil, nil end
@@ -86,20 +202,28 @@ local function getCharacterParts()
 	return character, humanoid, hrp
 end
 
-local function applySafeMovementState(character, hrp, active)
+local function setNoClip(character, active)
+	if not CONFIG.DisableCollision or not character then return end
 	pcall(function()
-		if not character or not hrp then return end
-		hrp.AssemblyLinearVelocity = Vector3.zero
-		hrp.AssemblyAngularVelocity = Vector3.zero
-
-		if CONFIG.DisableCollision then
-			for _, part in ipairs(character:GetDescendants()) do
-				if part:IsA("BasePart") then
-					part.CanCollide = not active
-				end
+		for _, part in ipairs(character:GetDescendants()) do
+			if part:IsA("BasePart") then
+				part.CanCollide = not active
 			end
 		end
 	end)
+end
+
+local function instantTeleport(targetCFrame)
+	local character, humanoid, hrp = getCharacterParts()
+	if not character or not humanoid or not hrp then return false end
+
+	setNoClip(character, true)
+	pcall(function()
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		hrp.AssemblyAngularVelocity = Vector3.zero
+		hrp.CFrame = targetCFrame
+	end)
+	return true
 end
 
 local function isCharacterOrNPC(obj)
@@ -126,10 +250,7 @@ local function resolveTargetPart(obj)
 	end
 
 	if obj:IsA("BasePart") then
-		if isPartReasonableSize(obj) then
-			return obj
-		end
-		return nil
+		return isPartReasonableSize(obj) and obj or nil
 	elseif obj:IsA("Model") then
 		local touch = obj:FindFirstChildWhichIsA("TouchTransmitter", true)
 		if touch and touch.Parent and touch.Parent:IsA("BasePart") and isPartReasonableSize(touch.Parent) then
@@ -160,7 +281,6 @@ local function looksLikeChest(obj)
 		end
 	end
 
-	-- Ưu tiên tên có chứa "chest" hoặc Tag chứa "chest"
 	if string.find(nameLower, "chest", 1, true) then
 		return true
 	end
@@ -174,25 +294,9 @@ local function looksLikeChest(obj)
 	return false
 end
 
-local recentChests = {}
+local visitedParts = {}
 
-local function isChestRecentlyVisited(part)
-	local lastTime = recentChests[part]
-	if not lastTime then return false end
-	if (os.clock() - lastTime) >= CONFIG.RevisitCooldown then
-		recentChests[part] = nil
-		return false
-	end
-	return true
-end
-
-local function markChestVisited(part)
-	if part then
-		recentChests[part] = os.clock()
-	end
-end
-
-local function getChests(includeVisited)
+local function getChests()
 	local found = {}
 	local seenParts = {}
 	local _, _, hrp = getCharacterParts()
@@ -201,16 +305,14 @@ local function getChests(includeVisited)
 	for _, obj in ipairs(workspace:GetDescendants()) do
 		if looksLikeChest(obj) then
 			local part = resolveTargetPart(obj)
-			if part and part.Parent and not seenParts[part] then
+			if part and part.Parent and not seenParts[part] and not visitedParts[part] then
 				if not isSpotBlocked(part.Position) then
-					if includeVisited or not isChestRecentlyVisited(part) then
-						seenParts[part] = true
-						table.insert(found, {
-							Instance = obj,
-							Part = part,
-							Distance = (part.Position - myPos).Magnitude
-						})
-					end
+					seenParts[part] = true
+					table.insert(found, {
+						Instance = obj,
+						Part = part,
+						Distance = (part.Position - myPos).Magnitude
+					})
 				end
 			end
 		end
@@ -228,54 +330,10 @@ local function triggerTouch(hrp, part)
 	if typeof(firetouchinterest) == "function" then
 		pcall(function()
 			firetouchinterest(hrp, part, 0)
-			task.wait(0.04)
+			task.wait(0.03)
 			firetouchinterest(hrp, part, 1)
 		end)
 	end
-end
-
-local function moveSafelyToCFrame(targetCFrame, farmingFlagGetter)
-	local character, humanoid, hrp = getCharacterParts()
-	if not character or not humanoid or not hrp then return false end
-
-	applySafeMovementState(character, hrp, true)
-
-	local startPos = hrp.Position
-	local endPos = targetCFrame.Position
-	local totalDist = (endPos - startPos).Magnitude
-
-	if totalDist > CONFIG.StepDistance then
-		local steps = math.clamp(math.ceil(totalDist / CONFIG.StepDistance), 2, 12)
-		for i = 1, steps do
-			if not farmingFlagGetter() then
-				applySafeMovementState(character, hrp, false)
-				return false
-			end
-
-			character, humanoid, hrp = getCharacterParts()
-			if not character or not humanoid or not hrp then return false end
-
-			local alpha = i / steps
-			local stepPos = startPos:Lerp(endPos, alpha)
-			pcall(function()
-				hrp.AssemblyLinearVelocity = Vector3.zero
-				hrp.AssemblyAngularVelocity = Vector3.zero
-				hrp.CFrame = CFrame.new(stepPos, endPos)
-			end)
-			task.wait(CONFIG.StepDelay)
-		end
-	end
-
-	character, humanoid, hrp = getCharacterParts()
-	if not character or not humanoid or not hrp then return false end
-
-	pcall(function()
-		hrp.AssemblyLinearVelocity = Vector3.zero
-		hrp.AssemblyAngularVelocity = Vector3.zero
-		hrp.CFrame = targetCFrame
-	end)
-
-	return true
 end
 
 local function farmSingleChest(chestData, farmingFlagGetter)
@@ -284,14 +342,9 @@ local function farmSingleChest(chestData, farmingFlagGetter)
 		return false
 	end
 
+	visitedParts[chestData.Part] = true
 	local chestPos = chestData.Part.Position
-	if isSpotBlocked(chestPos) then
-		return false
-	end
-
-	markChestVisited(chestData.Part)
-	local justBlocked = recordSpotVisit(chestPos)
-	if justBlocked then
+	if isSpotBlocked(chestPos) or recordSpotVisit(chestPos) then
 		return false
 	end
 
@@ -301,8 +354,7 @@ local function farmSingleChest(chestData, farmingFlagGetter)
 		end
 
 		local targetCF = chestData.Part.CFrame * CFrame.new(0, CONFIG.HeightOffset, 0)
-		local moved = moveSafelyToCFrame(targetCF, farmingFlagGetter)
-		if not moved then
+		if not instantTeleport(targetCF) then
 			break
 		end
 
@@ -325,11 +377,11 @@ local function farmSingleChest(chestData, farmingFlagGetter)
 		end
 
 		if (hrp.Position - chestData.Part.Position).Magnitude <= 14 then
-			task.wait(0.12)
+			task.wait(0.08)
 			break
 		end
 
-		task.wait(0.15)
+		task.wait(0.1)
 	end
 
 	return true
@@ -343,8 +395,8 @@ screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screenGui.Parent = playerGui
 
 local mainFrame = Instance.new("Frame")
-mainFrame.Size = UDim2.new(0, 260, 0, 174)
-mainFrame.Position = UDim2.new(0.5, -130, 0.35, -87)
+mainFrame.Size = UDim2.new(0, 268, 0, 224)
+mainFrame.Position = UDim2.new(0.5, -134, 0.35, -112)
 mainFrame.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
 mainFrame.BorderSizePixel = 0
 mainFrame.Active = true
@@ -380,9 +432,9 @@ local titleLabel = Instance.new("TextLabel")
 titleLabel.Size = UDim2.new(1, -70, 1, 0)
 titleLabel.Position = UDim2.new(0, 14, 0, 0)
 titleLabel.BackgroundTransparency = 1
-titleLabel.Text = "FULL ISLAND CHEST"
+titleLabel.Text = "INSTANT TELE CHEST"
 titleLabel.TextColor3 = Color3.fromRGB(240, 244, 255)
-titleLabel.TextSize = 14
+titleLabel.TextSize = 13
 titleLabel.Font = Enum.Font.GothamBold
 titleLabel.TextXAlignment = Enum.TextXAlignment.Left
 titleLabel.Parent = topBar
@@ -437,7 +489,7 @@ local statusTitle = Instance.new("TextLabel")
 statusTitle.Size = UDim2.new(1, -34, 0, 16)
 statusTitle.Position = UDim2.new(0, 30, 0, 6)
 statusTitle.BackgroundTransparency = 1
-statusTitle.Text = "STATUS • RƯƠNG TRONG MAP"
+statusTitle.Text = "STATUS • RƯƠNG CÒN LẠI"
 statusTitle.TextColor3 = Color3.fromRGB(150, 160, 182)
 statusTitle.TextSize = 10
 statusTitle.Font = Enum.Font.GothamBold
@@ -448,7 +500,7 @@ local chestCountLabel = Instance.new("TextLabel")
 chestCountLabel.Size = UDim2.new(1, -34, 0, 20)
 chestCountLabel.Position = UDim2.new(0, 30, 0, 21)
 chestCountLabel.BackgroundTransparency = 1
-chestCountLabel.Text = "Hiện có: 0 rương"
+chestCountLabel.Text = "Còn lại: 0 rương"
 chestCountLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
 chestCountLabel.TextSize = 13
 chestCountLabel.Font = Enum.Font.GothamBold
@@ -459,7 +511,7 @@ local stateSubLabel = Instance.new("TextLabel")
 stateSubLabel.Size = UDim2.new(1, -34, 0, 14)
 stateSubLabel.Position = UDim2.new(0, 30, 0, 41)
 stateSubLabel.BackgroundTransparency = 1
-stateSubLabel.Text = "Chống lặp 1 chỗ: Bật"
+stateSubLabel.Text = "Tele thẳng + Quét các đảo"
 stateSubLabel.TextColor3 = Color3.fromRGB(130, 190, 155)
 stateSubLabel.TextSize = 10
 stateSubLabel.Font = Enum.Font.GothamMedium
@@ -467,12 +519,12 @@ stateSubLabel.TextXAlignment = Enum.TextXAlignment.Left
 stateSubLabel.Parent = statusCard
 
 local toggleBtn = Instance.new("TextButton")
-toggleBtn.Size = UDim2.new(1, 0, 0, 44)
-toggleBtn.Position = UDim2.new(0, 0, 1, -44)
+toggleBtn.Size = UDim2.new(1, 0, 0, 42)
+toggleBtn.Position = UDim2.new(0, 0, 0, 68)
 toggleBtn.BackgroundColor3 = Color3.fromRGB(59, 130, 246)
 toggleBtn.Text = "FARM CHEST: OFF"
 toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-toggleBtn.TextSize = 14
+toggleBtn.TextSize = 13
 toggleBtn.Font = Enum.Font.GothamBold
 toggleBtn.AutoButtonColor = false
 toggleBtn.Parent = contentFrame
@@ -480,6 +532,36 @@ toggleBtn.Parent = contentFrame
 local toggleCorner = Instance.new("UICorner")
 toggleCorner.CornerRadius = UDim.new(0, 9)
 toggleCorner.Parent = toggleBtn
+
+local autoHopBtn = Instance.new("TextButton")
+autoHopBtn.Size = UDim2.new(0.64, -4, 0, 42)
+autoHopBtn.Position = UDim2.new(0, 0, 0, 118)
+autoHopBtn.BackgroundColor3 = Color3.fromRGB(234, 88, 12)
+autoHopBtn.Text = "AUTO HOP: ON"
+autoHopBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+autoHopBtn.TextSize = 12
+autoHopBtn.Font = Enum.Font.GothamBold
+autoHopBtn.AutoButtonColor = false
+autoHopBtn.Parent = contentFrame
+
+local autoHopCorner = Instance.new("UICorner")
+autoHopCorner.CornerRadius = UDim.new(0, 9)
+autoHopCorner.Parent = autoHopBtn
+
+local hopNowBtn = Instance.new("TextButton")
+hopNowBtn.Size = UDim2.new(0.36, -2, 0, 42)
+hopNowBtn.Position = UDim2.new(0.64, 2, 0, 118)
+hopNowBtn.BackgroundColor3 = Color3.fromRGB(71, 85, 105)
+hopNowBtn.Text = "HOP NGAY"
+hopNowBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+hopNowBtn.TextSize = 12
+hopNowBtn.Font = Enum.Font.GothamBold
+hopNowBtn.AutoButtonColor = false
+hopNowBtn.Parent = contentFrame
+
+local hopNowCorner = Instance.new("UICorner")
+hopNowCorner.CornerRadius = UDim.new(0, 9)
+hopNowCorner.Parent = hopNowBtn
 
 -- Kéo thả
 local dragging, dragInput, dragStart, startPos
@@ -512,10 +594,10 @@ minBtn.MouseButton1Click:Connect(function()
 	if isMinimized then
 		contentFrame.Visible = false
 		minBtn.Text = "+"
-		TweenService:Create(mainFrame, TweenInfo.new(0.2), { Size = UDim2.new(0, 260, 0, 38) }):Play()
+		TweenService:Create(mainFrame, TweenInfo.new(0.2), { Size = UDim2.new(0, 268, 0, 38) }):Play()
 	else
 		minBtn.Text = "-"
-		TweenService:Create(mainFrame, TweenInfo.new(0.2), { Size = UDim2.new(0, 260, 0, 174) }):Play()
+		TweenService:Create(mainFrame, TweenInfo.new(0.2), { Size = UDim2.new(0, 268, 0, 224) }):Play()
 		task.wait(0.15)
 		if not isMinimized then contentFrame.Visible = true end
 	end
@@ -524,51 +606,89 @@ end)
 -- Cập nhật Status
 task.spawn(function()
 	while screenGui.Parent do
-		local ok, chests = pcall(getChests, true)
+		local ok, chests = pcall(getChests)
 		local count = (ok and type(chests) == "table") and #chests or 0
-		chestCountLabel.Text = "Hiện có: " .. tostring(count) .. " rương"
+		chestCountLabel.Text = "Còn lại: " .. tostring(count) .. " rương"
 		statusDot.BackgroundColor3 = count > 0 and Color3.fromRGB(34, 197, 94) or Color3.fromRGB(239, 68, 68)
-		task.wait(0.5)
+		task.wait(0.4)
 	end
 end)
 
--- Nút bật/tắt Farm Chest
+-- Xử lý nút bấm
 local farming = false
+local autoHopEnabled = true
+local islandIndex = 0
+
 toggleBtn.MouseButton1Click:Connect(function()
 	farming = not farming
 	if farming then
+		islandIndex = 0
 		toggleBtn.Text = "FARM CHEST: ON"
-		stateSubLabel.Text = "Đang tìm rương mới..."
+		stateSubLabel.Text = "Đang tele thẳng tới rương..."
 		TweenService:Create(toggleBtn, TweenInfo.new(0.18), { BackgroundColor3 = Color3.fromRGB(22, 163, 74) }):Play()
 	else
 		toggleBtn.Text = "FARM CHEST: OFF"
-		stateSubLabel.Text = "Chống lặp 1 chỗ: Bật"
-		local character, _, hrp = getCharacterParts()
-		applySafeMovementState(character, hrp, false)
+		stateSubLabel.Text = "Đã tạm dừng farm"
+		local character = getCharacterParts()
+		setNoClip(character, false)
 		TweenService:Create(toggleBtn, TweenInfo.new(0.18), { BackgroundColor3 = Color3.fromRGB(59, 130, 246) }):Play()
 	end
 end)
 
--- Vòng lặp chính
+autoHopBtn.MouseButton1Click:Connect(function()
+	autoHopEnabled = not autoHopEnabled
+	if autoHopEnabled then
+		autoHopBtn.Text = "AUTO HOP: ON"
+		TweenService:Create(autoHopBtn, TweenInfo.new(0.18), { BackgroundColor3 = Color3.fromRGB(234, 88, 12) }):Play()
+	else
+		autoHopBtn.Text = "AUTO HOP: OFF"
+		TweenService:Create(autoHopBtn, TweenInfo.new(0.18), { BackgroundColor3 = Color3.fromRGB(71, 85, 105) }):Play()
+	end
+end)
+
+hopNowBtn.MouseButton1Click:Connect(function()
+	fastServerHop(function(msg)
+		stateSubLabel.Text = msg
+	end)
+end)
+
+-- Vòng lặp chính: Tele thẳng -> Quét qua các đảo -> Auto Hop
 task.spawn(function()
+	local waypoints = SEA_WAYPOINTS[game.PlaceId] or {}
+
 	while screenGui.Parent do
-		if farming then
-			local ok, chests = pcall(getChests, false)
+		if farming and not isHopping then
+			local ok, chests = pcall(getChests)
 			if ok and type(chests) == "table" and #chests > 0 then
 				for _, chestData in ipairs(chests) do
-					if not farming then break end
-					stateSubLabel.Text = string.format("Rương cách %.0fm...", chestData.Distance)
-					farmSingleChest(chestData, function() return farming end)
-
-					local jitter = math.random() * CONFIG.RandomJitter
-					task.wait(CONFIG.BaseDelay + jitter)
+					if not farming or isHopping then break end
+					stateSubLabel.Text = string.format("Tele thẳng rương (%.0fm)", chestData.Distance)
+					farmSingleChest(chestData, function() return farming and not isHopping end)
+					task.wait(CONFIG.TeleportDelay)
 				end
 			else
-				table.clear(recentChests)
-				stateSubLabel.Text = "Đang quét lại toàn bộ rương..."
-				task.wait(0.6)
+				-- Đảo hiện tại đã hết rương -> Tele sang điểm đảo tiếp theo để tải rương của đảo đó
+				if #waypoints > 0 and islandIndex < #waypoints then
+					islandIndex += 1
+					local nextPos = waypoints[islandIndex]
+					stateSubLabel.Text = string.format("Quét đảo tiếp theo (%d/%d)...", islandIndex, #waypoints)
+					instantTeleport(CFrame.new(nextPos))
+					task.wait(CONFIG.IslandScanWait)
+				else
+					-- Đã quét qua hết các cụm đảo mà vẫn không còn rương
+					islandIndex = 0
+					if autoHopEnabled then
+						fastServerHop(function(msg)
+							stateSubLabel.Text = msg
+						end)
+					else
+						table.clear(visitedParts)
+						stateSubLabel.Text = "Hết rương toàn map (Auto Hop tắt)"
+						task.wait(0.8)
+					end
+				end
 			end
 		end
-		task.wait(0.2)
+		task.wait(0.15)
 	end
 end)
