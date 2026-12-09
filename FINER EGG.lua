@@ -1,4 +1,4 @@
--- [[ BLOX FRUITS CHEST AUTO FARM - BẢN SỬA NHẬN DIỆN RƯƠNG ]] --
+-- [[ BLOX FRUITS CHEST FARM - FIX LOOP 1 SPOT & FALSE CHESTS ]] --
 
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
@@ -13,130 +13,326 @@ if playerGui:FindFirstChild("ChestFarmMenuGui") then
 end
 
 local CONFIG = {
-	TeleportDelay = 0.35,
-	HeightOffset = 1,
-	SortByNearest = true,
+	BaseDelay = 0.45,
+	RandomJitter = 0.15,
+	StepDistance = 260,
+	StepDelay = 0.06,
+	HeightOffset = 1.6,
+	MaxTimePerChest = 1.8,        -- Tối đa 1.8s cho 1 rương để không đứng lì 1 chỗ
+	RevisitCooldown = 45,         -- Thời gian chờ trước khi xét lại rương cũ
+	MaxAttemptsPerSpot = 2,       -- Nếu lặp lại 1 vị trí quá 2 lần sẽ chặn tạm vị trí đó
+	BlockDuration = 90,           -- Chặn tọa độ bị lặp trong 90 giây
+	MaxChestSize = 14,            -- Rương thật không thể to như nguyên hòn đảo/sàn nhà
+	DisableCollision = true,
 }
 
--- Hàm kiểm tra 1 object có phải rương trong Blox Fruits không
-local function getChestPart(obj)
-	if not obj or not obj.Parent then return nil end
+-- ================= CHỐNG LẶP LẠI 1 VỊ TRÍ =================
+local spotAttempts = {}   -- [key] = { count = number, lastTime = number }
+local blockedSpots = {}   -- [key] = expireClock
 
-	-- Bỏ qua nhân vật người chơi và NPC
-	if obj:FindFirstAncestorOfClass("Model") then
-		local ancestorModel = obj:FindFirstAncestorOfClass("Model")
-		if ancestorModel:FindFirstChildOfClass("Humanoid") then
-			return nil
-		end
+local function getSpotKey(pos)
+	-- Làm tròn tọa độ theo lưới 18 studs để nhận diện cùng 1 chỗ bị lặp
+	local gx = math.floor(pos.X / 18 + 0.5)
+	local gy = math.floor(pos.Y / 18 + 0.5)
+	local gz = math.floor(pos.Z / 18 + 0.5)
+	return string.format("%d_%d_%d", gx, gy, gz)
+end
+
+local function isSpotBlocked(pos)
+	local key = getSpotKey(pos)
+	local expTime = blockedSpots[key]
+	if not expTime then return false end
+	if os.clock() >= expTime then
+		blockedSpots[key] = nil
+		spotAttempts[key] = nil
+		return false
+	end
+	return true
+end
+
+local function recordSpotVisit(pos)
+	local key = getSpotKey(pos)
+	local now = os.clock()
+	local entry = spotAttempts[key]
+
+	if not entry or (now - entry.lastTime) > 30 then
+		entry = { count = 0, lastTime = now }
+		spotAttempts[key] = entry
 	end
 
-	local nameLower = string.lower(obj.Name)
+	entry.count += 1
+	entry.lastTime = now
 
-	-- 1. Kiểm tra Tag của CollectionService (Blox Fruits hay gắn tag cho rương/spawn)
-	local hasChestTag = false
-	for _, tag in ipairs(CollectionService:GetTags(obj)) do
-		if string.find(string.lower(tag), "chest", 1, true) then
-			hasChestTag = true
-			break
-		end
+	if entry.count >= CONFIG.MaxAttemptsPerSpot then
+		blockedSpots[key] = now + CONFIG.BlockDuration
+		spotAttempts[key] = nil
+		return true -- Báo hiệu vị trí này vừa bị đưa vào danh sách chặn lặp
 	end
 
-	-- 2. Kiểm tra tên (Chest1, Chest2, Chest3, GoldChest, DiamondChest...)
-	local hasChestName = string.find(nameLower, "chest", 1, true) ~= nil
-		and not string.find(nameLower, "fruit", 1, true)
-		and not string.find(nameLower, "shop", 1, true)
-		and not string.find(nameLower, "npc", 1, true)
+	return false
+end
 
-	if hasChestTag or hasChestName then
-		if obj:IsA("BasePart") then
-			return obj
-		elseif obj:IsA("Model") then
-			-- Ưu tiên part có TouchTransmitter (hitbox nhặt tiền), nếu không thì lấy PrimaryPart hoặc BasePart bất kỳ
-			local touch = obj:FindFirstChildWhichIsA("TouchTransmitter", true)
-			if touch and touch.Parent and touch.Parent:IsA("BasePart") then
-				return touch.Parent
+-- ================= HÀM HỖ TRỢ NHÂN VẬT & RƯƠNG =================
+local function getCharacterParts()
+	local character = player.Character
+	if not character or not character.Parent then return nil, nil, nil end
+
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local hrp = character:FindFirstChild("HumanoidRootPart")
+	if not humanoid or not hrp or humanoid.Health <= 0 then
+		return nil, nil, nil
+	end
+
+	return character, humanoid, hrp
+end
+
+local function applySafeMovementState(character, hrp, active)
+	pcall(function()
+		if not character or not hrp then return end
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		hrp.AssemblyAngularVelocity = Vector3.zero
+
+		if CONFIG.DisableCollision then
+			for _, part in ipairs(character:GetDescendants()) do
+				if part:IsA("BasePart") then
+					part.CanCollide = not active
+				end
 			end
-			return obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart", true)
+		end
+	end)
+end
+
+local function isCharacterOrNPC(obj)
+	local model = obj:IsA("Model") and obj or obj:FindFirstAncestorOfClass("Model")
+	if not model then return false end
+	return model:FindFirstChildOfClass("Humanoid") ~= nil
+end
+
+local function isPartReasonableSize(part)
+	if not part or not part:IsA("BasePart") then return false end
+	local sz = part.Size
+	if sz.X > CONFIG.MaxChestSize or sz.Y > CONFIG.MaxChestSize or sz.Z > CONFIG.MaxChestSize then
+		return false
+	end
+	if sz.Magnitude < 0.4 then
+		return false
+	end
+	return true
+end
+
+local function resolveTargetPart(obj)
+	if not obj or not obj.Parent or isCharacterOrNPC(obj) then
+		return nil
+	end
+
+	if obj:IsA("BasePart") then
+		if isPartReasonableSize(obj) then
+			return obj
+		end
+		return nil
+	elseif obj:IsA("Model") then
+		local touch = obj:FindFirstChildWhichIsA("TouchTransmitter", true)
+		if touch and touch.Parent and touch.Parent:IsA("BasePart") and isPartReasonableSize(touch.Parent) then
+			return touch.Parent
+		end
+		local candidate = obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart", true)
+		if candidate and isPartReasonableSize(candidate) then
+			return candidate
 		end
 	end
 
 	return nil
 end
 
-local function getChests()
+local function looksLikeChest(obj)
+	if isCharacterOrNPC(obj) then return false end
+
+	local nameLower = string.lower(obj.Name)
+	local badWords = {
+		"fruit", "shop", "npc", "water", "sea", "island", "map",
+		"tree", "rock", "grass", "wall", "floor", "ground", "door",
+		"button", "tele", "spawn", "portal", "quest", "boss", "raid"
+	}
+
+	for _, bad in ipairs(badWords) do
+		if string.find(nameLower, bad, 1, true) then
+			return false
+		end
+	end
+
+	-- Ưu tiên tên có chứa "chest" hoặc Tag chứa "chest"
+	if string.find(nameLower, "chest", 1, true) then
+		return true
+	end
+
+	for _, tag in ipairs(CollectionService:GetTags(obj)) do
+		if string.find(string.lower(tag), "chest", 1, true) then
+			return true
+		end
+	end
+
+	return false
+end
+
+local recentChests = {}
+
+local function isChestRecentlyVisited(part)
+	local lastTime = recentChests[part]
+	if not lastTime then return false end
+	if (os.clock() - lastTime) >= CONFIG.RevisitCooldown then
+		recentChests[part] = nil
+		return false
+	end
+	return true
+end
+
+local function markChestVisited(part)
+	if part then
+		recentChests[part] = os.clock()
+	end
+end
+
+local function getChests(includeVisited)
 	local found = {}
-	local seenModels = {}
-	local character = player.Character
-	local hrp = character and character:FindFirstChild("HumanoidRootPart")
+	local seenParts = {}
+	local _, _, hrp = getCharacterParts()
 	local myPos = hrp and hrp.Position or Vector3.zero
 
-	-- Quét qua CollectionService trước
-	for _, tag in ipairs(CollectionService:GetAllTags()) do
-		if string.find(string.lower(tag), "chest", 1, true) then
-			for _, taggedObj in ipairs(CollectionService:GetTagged(tag)) do
-				local part = getChestPart(taggedObj)
-				if part and part.Parent and not seenModels[part] then
-					seenModels[part] = true
-					table.insert(found, {
-						Instance = taggedObj,
-						Part = part,
-						CFrame = part.CFrame,
-						Distance = (part.Position - myPos).Magnitude
-					})
+	for _, obj in ipairs(workspace:GetDescendants()) do
+		if looksLikeChest(obj) then
+			local part = resolveTargetPart(obj)
+			if part and part.Parent and not seenParts[part] then
+				if not isSpotBlocked(part.Position) then
+					if includeVisited or not isChestRecentlyVisited(part) then
+						seenParts[part] = true
+						table.insert(found, {
+							Instance = obj,
+							Part = part,
+							Distance = (part.Position - myPos).Magnitude
+						})
+					end
 				end
 			end
 		end
 	end
 
-	-- Quét thêm toàn bộ workspace
-	for _, obj in ipairs(workspace:GetDescendants()) do
-		local part = getChestPart(obj)
-		if part and part.Parent and not seenModels[part] then
-			seenModels[part] = true
-			table.insert(found, {
-				Instance = obj,
-				Part = part,
-				CFrame = part.CFrame,
-				Distance = (part.Position - myPos).Magnitude
-			})
-		end
-	end
-
-	if CONFIG.SortByNearest then
-		table.sort(found, function(a, b)
-			return a.Distance < b.Distance
-		end)
-	end
+	table.sort(found, function(a, b)
+		return a.Distance < b.Distance
+	end)
 
 	return found
 end
 
-local function interactWithChest(chestData)
-	local character = player.Character
-	local hrp = character and character:FindFirstChild("HumanoidRootPart")
-	if not hrp then return end
-
-	if typeof(firetouchinterest) == "function" and chestData.Part then
+local function triggerTouch(hrp, part)
+	if not hrp or not part or not part.Parent then return end
+	if typeof(firetouchinterest) == "function" then
 		pcall(function()
-			firetouchinterest(hrp, chestData.Part, 0)
-			task.wait(0.05)
-			firetouchinterest(hrp, chestData.Part, 1)
+			firetouchinterest(hrp, part, 0)
+			task.wait(0.04)
+			firetouchinterest(hrp, part, 1)
 		end)
 	end
+end
 
-	for _, desc in ipairs(chestData.Instance:GetDescendants()) do
-		if desc:IsA("TouchTransmitter") and desc.Parent and desc.Parent:IsA("BasePart") and typeof(firetouchinterest) == "function" then
+local function moveSafelyToCFrame(targetCFrame, farmingFlagGetter)
+	local character, humanoid, hrp = getCharacterParts()
+	if not character or not humanoid or not hrp then return false end
+
+	applySafeMovementState(character, hrp, true)
+
+	local startPos = hrp.Position
+	local endPos = targetCFrame.Position
+	local totalDist = (endPos - startPos).Magnitude
+
+	if totalDist > CONFIG.StepDistance then
+		local steps = math.clamp(math.ceil(totalDist / CONFIG.StepDistance), 2, 12)
+		for i = 1, steps do
+			if not farmingFlagGetter() then
+				applySafeMovementState(character, hrp, false)
+				return false
+			end
+
+			character, humanoid, hrp = getCharacterParts()
+			if not character or not humanoid or not hrp then return false end
+
+			local alpha = i / steps
+			local stepPos = startPos:Lerp(endPos, alpha)
 			pcall(function()
-				firetouchinterest(hrp, desc.Parent, 0)
-				task.wait(0.05)
-				firetouchinterest(hrp, desc.Parent, 1)
+				hrp.AssemblyLinearVelocity = Vector3.zero
+				hrp.AssemblyAngularVelocity = Vector3.zero
+				hrp.CFrame = CFrame.new(stepPos, endPos)
 			end)
-		elseif desc:IsA("ProximityPrompt") and typeof(fireproximityprompt) == "function" then
-			pcall(function()
-				fireproximityprompt(desc)
-			end)
+			task.wait(CONFIG.StepDelay)
 		end
 	end
+
+	character, humanoid, hrp = getCharacterParts()
+	if not character or not humanoid or not hrp then return false end
+
+	pcall(function()
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		hrp.AssemblyAngularVelocity = Vector3.zero
+		hrp.CFrame = targetCFrame
+	end)
+
+	return true
+end
+
+local function farmSingleChest(chestData, farmingFlagGetter)
+	local startClock = os.clock()
+	if not chestData or not chestData.Part or not chestData.Part.Parent then
+		return false
+	end
+
+	local chestPos = chestData.Part.Position
+	if isSpotBlocked(chestPos) then
+		return false
+	end
+
+	markChestVisited(chestData.Part)
+	local justBlocked = recordSpotVisit(chestPos)
+	if justBlocked then
+		return false
+	end
+
+	while farmingFlagGetter() and (os.clock() - startClock) < CONFIG.MaxTimePerChest do
+		if not chestData.Part or not chestData.Part.Parent then
+			break
+		end
+
+		local targetCF = chestData.Part.CFrame * CFrame.new(0, CONFIG.HeightOffset, 0)
+		local moved = moveSafelyToCFrame(targetCF, farmingFlagGetter)
+		if not moved then
+			break
+		end
+
+		local character, humanoid, hrp = getCharacterParts()
+		if not character or not humanoid or not hrp then
+			break
+		end
+
+		triggerTouch(hrp, chestData.Part)
+
+		for _, desc in ipairs(chestData.Instance:GetDescendants()) do
+			if not farmingFlagGetter() then break end
+			if desc:IsA("TouchTransmitter") and desc.Parent and desc.Parent:IsA("BasePart") then
+				triggerTouch(hrp, desc.Parent)
+			elseif desc:IsA("ProximityPrompt") and typeof(fireproximityprompt) == "function" then
+				pcall(function()
+					fireproximityprompt(desc)
+				end)
+			end
+		end
+
+		if (hrp.Position - chestData.Part.Position).Magnitude <= 14 then
+			task.wait(0.12)
+			break
+		end
+
+		task.wait(0.15)
+	end
+
+	return true
 end
 
 -- ================= GIAO DIỆN MENU =================
@@ -147,8 +343,8 @@ screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screenGui.Parent = playerGui
 
 local mainFrame = Instance.new("Frame")
-mainFrame.Size = UDim2.new(0, 250, 0, 165)
-mainFrame.Position = UDim2.new(0.5, -125, 0.35, -82)
+mainFrame.Size = UDim2.new(0, 260, 0, 174)
+mainFrame.Position = UDim2.new(0.5, -130, 0.35, -87)
 mainFrame.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
 mainFrame.BorderSizePixel = 0
 mainFrame.Active = true
@@ -184,7 +380,7 @@ local titleLabel = Instance.new("TextLabel")
 titleLabel.Size = UDim2.new(1, -70, 1, 0)
 titleLabel.Position = UDim2.new(0, 14, 0, 0)
 titleLabel.BackgroundTransparency = 1
-titleLabel.Text = "BLOX FRUITS CHEST"
+titleLabel.Text = "FULL ISLAND CHEST"
 titleLabel.TextColor3 = Color3.fromRGB(240, 244, 255)
 titleLabel.TextSize = 14
 titleLabel.Font = Enum.Font.GothamBold
@@ -212,7 +408,7 @@ contentFrame.BackgroundTransparency = 1
 contentFrame.Parent = mainFrame
 
 local statusCard = Instance.new("Frame")
-statusCard.Size = UDim2.new(1, 0, 0, 52)
+statusCard.Size = UDim2.new(1, 0, 0, 58)
 statusCard.BackgroundColor3 = Color3.fromRGB(30, 34, 45)
 statusCard.BorderSizePixel = 0
 statusCard.Parent = contentFrame
@@ -238,10 +434,10 @@ dotCorner.CornerRadius = UDim.new(1, 0)
 dotCorner.Parent = statusDot
 
 local statusTitle = Instance.new("TextLabel")
-statusTitle.Size = UDim2.new(1, -34, 0, 18)
-statusTitle.Position = UDim2.new(0, 30, 0, 7)
+statusTitle.Size = UDim2.new(1, -34, 0, 16)
+statusTitle.Position = UDim2.new(0, 30, 0, 6)
 statusTitle.BackgroundTransparency = 1
-statusTitle.Text = "STATUS • RƯƠNG ĐÃ TẢI TRONG MAP"
+statusTitle.Text = "STATUS • RƯƠNG TRONG MAP"
 statusTitle.TextColor3 = Color3.fromRGB(150, 160, 182)
 statusTitle.TextSize = 10
 statusTitle.Font = Enum.Font.GothamBold
@@ -249,15 +445,26 @@ statusTitle.TextXAlignment = Enum.TextXAlignment.Left
 statusTitle.Parent = statusCard
 
 local chestCountLabel = Instance.new("TextLabel")
-chestCountLabel.Size = UDim2.new(1, -34, 0, 22)
-chestCountLabel.Position = UDim2.new(0, 30, 0, 23)
+chestCountLabel.Size = UDim2.new(1, -34, 0, 20)
+chestCountLabel.Position = UDim2.new(0, 30, 0, 21)
 chestCountLabel.BackgroundTransparency = 1
-chestCountLabel.Text = "Đang đếm: 0 rương"
+chestCountLabel.Text = "Hiện có: 0 rương"
 chestCountLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
-chestCountLabel.TextSize = 14
+chestCountLabel.TextSize = 13
 chestCountLabel.Font = Enum.Font.GothamBold
 chestCountLabel.TextXAlignment = Enum.TextXAlignment.Left
 chestCountLabel.Parent = statusCard
+
+local stateSubLabel = Instance.new("TextLabel")
+stateSubLabel.Size = UDim2.new(1, -34, 0, 14)
+stateSubLabel.Position = UDim2.new(0, 30, 0, 41)
+stateSubLabel.BackgroundTransparency = 1
+stateSubLabel.Text = "Chống lặp 1 chỗ: Bật"
+stateSubLabel.TextColor3 = Color3.fromRGB(130, 190, 155)
+stateSubLabel.TextSize = 10
+stateSubLabel.Font = Enum.Font.GothamMedium
+stateSubLabel.TextXAlignment = Enum.TextXAlignment.Left
+stateSubLabel.Parent = statusCard
 
 local toggleBtn = Instance.new("TextButton")
 toggleBtn.Size = UDim2.new(1, 0, 0, 44)
@@ -305,10 +512,10 @@ minBtn.MouseButton1Click:Connect(function()
 	if isMinimized then
 		contentFrame.Visible = false
 		minBtn.Text = "+"
-		TweenService:Create(mainFrame, TweenInfo.new(0.2), { Size = UDim2.new(0, 250, 0, 38) }):Play()
+		TweenService:Create(mainFrame, TweenInfo.new(0.2), { Size = UDim2.new(0, 260, 0, 38) }):Play()
 	else
 		minBtn.Text = "-"
-		TweenService:Create(mainFrame, TweenInfo.new(0.2), { Size = UDim2.new(0, 250, 0, 165) }):Play()
+		TweenService:Create(mainFrame, TweenInfo.new(0.2), { Size = UDim2.new(0, 260, 0, 174) }):Play()
 		task.wait(0.15)
 		if not isMinimized then contentFrame.Visible = true end
 	end
@@ -317,44 +524,49 @@ end)
 -- Cập nhật Status
 task.spawn(function()
 	while screenGui.Parent do
-		local chests = getChests()
-		local count = #chests
+		local ok, chests = pcall(getChests, true)
+		local count = (ok and type(chests) == "table") and #chests or 0
 		chestCountLabel.Text = "Hiện có: " .. tostring(count) .. " rương"
 		statusDot.BackgroundColor3 = count > 0 and Color3.fromRGB(34, 197, 94) or Color3.fromRGB(239, 68, 68)
 		task.wait(0.5)
 	end
 end)
 
--- Auto Farm
+-- Nút bật/tắt Farm Chest
 local farming = false
 toggleBtn.MouseButton1Click:Connect(function()
 	farming = not farming
 	if farming then
 		toggleBtn.Text = "FARM CHEST: ON"
+		stateSubLabel.Text = "Đang tìm rương mới..."
 		TweenService:Create(toggleBtn, TweenInfo.new(0.18), { BackgroundColor3 = Color3.fromRGB(22, 163, 74) }):Play()
 	else
 		toggleBtn.Text = "FARM CHEST: OFF"
+		stateSubLabel.Text = "Chống lặp 1 chỗ: Bật"
+		local character, _, hrp = getCharacterParts()
+		applySafeMovementState(character, hrp, false)
 		TweenService:Create(toggleBtn, TweenInfo.new(0.18), { BackgroundColor3 = Color3.fromRGB(59, 130, 246) }):Play()
 	end
 end)
 
+-- Vòng lặp chính
 task.spawn(function()
 	while screenGui.Parent do
 		if farming then
-			local chests = getChests()
-			for _, chestData in ipairs(chests) do
-				if not farming then break end
-				local character = player.Character
-				local hrp = character and character:FindFirstChild("HumanoidRootPart")
-				local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+			local ok, chests = pcall(getChests, false)
+			if ok and type(chests) == "table" and #chests > 0 then
+				for _, chestData in ipairs(chests) do
+					if not farming then break end
+					stateSubLabel.Text = string.format("Rương cách %.0fm...", chestData.Distance)
+					farmSingleChest(chestData, function() return farming end)
 
-				if chestData.Part and chestData.Part.Parent and hrp and humanoid and humanoid.Health > 0 then
-					hrp.AssemblyLinearVelocity = Vector3.zero
-					hrp.AssemblyAngularVelocity = Vector3.zero
-					hrp.CFrame = chestData.Part.CFrame * CFrame.new(0, CONFIG.HeightOffset, 0)
-					interactWithChest(chestData)
+					local jitter = math.random() * CONFIG.RandomJitter
+					task.wait(CONFIG.BaseDelay + jitter)
 				end
-				task.wait(CONFIG.TeleportDelay)
+			else
+				table.clear(recentChests)
+				stateSubLabel.Text = "Đang quét lại toàn bộ rương..."
+				task.wait(0.6)
 			end
 		end
 		task.wait(0.2)
