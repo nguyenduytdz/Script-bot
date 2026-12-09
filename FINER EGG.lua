@@ -1,96 +1,104 @@
--- [[ BLOX FRUITS CHEST AUTO FARM MENU + LIVE SERVER COUNTER ]] --
+-- [[ BLOX FRUITS CHEST AUTO FARM - BẢN SỬA NHẬN DIỆN RƯƠNG ]] --
 
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+local CollectionService = game:GetService("CollectionService")
 
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
-
--- ================= CẤU HÌNH CHO BLOX FRUITS =================
-local CONFIG = {
-	Keywords = { "chest" },         -- Quét mọi object trong map có chữ "chest" trong tên
-	IgnoreKeywords = { "fruit", "key", "shop", "npc" }, -- Tránh nhầm các object phụ nếu có
-	SearchFolder = workspace,
-	TeleportDelay = 0.35,         -- Nên để >= 0.3s trong Blox Fruits để ổn định hơn
-	HeightOffset = 1.5,           -- Đứng ngay trên rương để chạm/nhặt mượt
-	SortByNearest = true,         -- Ưu tiên tele tới rương gần nhất trước
-}
--- ==============================================================
 
 if playerGui:FindFirstChild("ChestFarmMenuGui") then
 	playerGui.ChestFarmMenuGui:Destroy()
 end
 
-local function isValidChestInstance(obj)
-	local lowerName = string.lower(obj.Name)
+local CONFIG = {
+	TeleportDelay = 0.35,
+	HeightOffset = 1,
+	SortByNearest = true,
+}
 
-	for _, bad in ipairs(CONFIG.IgnoreKeywords) do
-		if string.find(lowerName, bad, 1, true) then
-			return false
+-- Hàm kiểm tra 1 object có phải rương trong Blox Fruits không
+local function getChestPart(obj)
+	if not obj or not obj.Parent then return nil end
+
+	-- Bỏ qua nhân vật người chơi và NPC
+	if obj:FindFirstAncestorOfClass("Model") then
+		local ancestorModel = obj:FindFirstAncestorOfClass("Model")
+		if ancestorModel:FindFirstChildOfClass("Humanoid") then
+			return nil
 		end
 	end
 
-	for _, key in ipairs(CONFIG.Keywords) do
-		if string.find(lowerName, key, 1, true) then
-			return true
+	local nameLower = string.lower(obj.Name)
+
+	-- 1. Kiểm tra Tag của CollectionService (Blox Fruits hay gắn tag cho rương/spawn)
+	local hasChestTag = false
+	for _, tag in ipairs(CollectionService:GetTags(obj)) do
+		if string.find(string.lower(tag), "chest", 1, true) then
+			hasChestTag = true
+			break
 		end
 	end
 
-	return false
-end
+	-- 2. Kiểm tra tên (Chest1, Chest2, Chest3, GoldChest, DiamondChest...)
+	local hasChestName = string.find(nameLower, "chest", 1, true) ~= nil
+		and not string.find(nameLower, "fruit", 1, true)
+		and not string.find(nameLower, "shop", 1, true)
+		and not string.find(nameLower, "npc", 1, true)
 
-local function getPartPosition(part)
-	if not part or not part.Parent then return nil end
-	if part:IsA("BasePart") then
-		return part.CFrame
-	elseif part:IsA("Model") then
-		local primary = part.PrimaryPart or part:FindFirstChildWhichIsA("BasePart", true)
-		return primary and primary.CFrame or nil
+	if hasChestTag or hasChestName then
+		if obj:IsA("BasePart") then
+			return obj
+		elseif obj:IsA("Model") then
+			-- Ưu tiên part có TouchTransmitter (hitbox nhặt tiền), nếu không thì lấy PrimaryPart hoặc BasePart bất kỳ
+			local touch = obj:FindFirstChildWhichIsA("TouchTransmitter", true)
+			if touch and touch.Parent and touch.Parent:IsA("BasePart") then
+				return touch.Parent
+			end
+			return obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart", true)
+		end
 	end
+
 	return nil
 end
 
--- Hàm lấy danh sách rương đang tồn tại thật sự trong server Blox Fruits
 local function getChests()
 	local found = {}
+	local seenModels = {}
 	local character = player.Character
 	local hrp = character and character:FindFirstChild("HumanoidRootPart")
 	local myPos = hrp and hrp.Position or Vector3.zero
 
-	for _, obj in ipairs(CONFIG.SearchFolder:GetDescendants()) do
-		if (obj:IsA("BasePart") or obj:IsA("Model")) and isValidChestInstance(obj) then
-			local targetPart = nil
-
-			if obj:IsA("BasePart") then
-				targetPart = obj
-			elseif obj:IsA("Model") then
-				targetPart = obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart", true)
-			end
-
-			if targetPart and targetPart.Parent then
-				-- Kiểm tra rương còn hiển thị & có kích thước hợp lệ
-				local visible = true
-				if targetPart:IsA("BasePart") then
-					if targetPart.Transparency >= 0.98 or targetPart.Size.Magnitude < 0.5 then
-						visible = false
-					end
-				end
-
-				-- Kiểm tra nếu có TouchInterest/Prompt hoặc còn trong workspace
-				if visible then
-					local cf = targetPart:IsA("BasePart") and targetPart.CFrame or getPartPosition(targetPart)
-					if cf then
-						local dist = (cf.Position - myPos).Magnitude
-						table.insert(found, {
-							Instance = obj,
-							Part = targetPart,
-							CFrame = cf,
-							Distance = dist
-						})
-					end
+	-- Quét qua CollectionService trước
+	for _, tag in ipairs(CollectionService:GetAllTags()) do
+		if string.find(string.lower(tag), "chest", 1, true) then
+			for _, taggedObj in ipairs(CollectionService:GetTagged(tag)) do
+				local part = getChestPart(taggedObj)
+				if part and part.Parent and not seenModels[part] then
+					seenModels[part] = true
+					table.insert(found, {
+						Instance = taggedObj,
+						Part = part,
+						CFrame = part.CFrame,
+						Distance = (part.Position - myPos).Magnitude
+					})
 				end
 			end
+		end
+	end
+
+	-- Quét thêm toàn bộ workspace
+	for _, obj in ipairs(workspace:GetDescendants()) do
+		local part = getChestPart(obj)
+		if part and part.Parent and not seenModels[part] then
+			seenModels[part] = true
+			table.insert(found, {
+				Instance = obj,
+				Part = part,
+				CFrame = part.CFrame,
+				Distance = (part.Position - myPos).Magnitude
+			})
 		end
 	end
 
@@ -108,16 +116,24 @@ local function interactWithChest(chestData)
 	local hrp = character and character:FindFirstChild("HumanoidRootPart")
 	if not hrp then return end
 
+	if typeof(firetouchinterest) == "function" and chestData.Part then
+		pcall(function()
+			firetouchinterest(hrp, chestData.Part, 0)
+			task.wait(0.05)
+			firetouchinterest(hrp, chestData.Part, 1)
+		end)
+	end
+
 	for _, desc in ipairs(chestData.Instance:GetDescendants()) do
-		if desc:IsA("ProximityPrompt") and typeof(fireproximityprompt) == "function" then
-			pcall(function()
-				fireproximityprompt(desc)
-			end)
-		elseif desc:IsA("TouchTransmitter") and desc.Parent and desc.Parent:IsA("BasePart") and typeof(firetouchinterest) == "function" then
+		if desc:IsA("TouchTransmitter") and desc.Parent and desc.Parent:IsA("BasePart") and typeof(firetouchinterest) == "function" then
 			pcall(function()
 				firetouchinterest(hrp, desc.Parent, 0)
 				task.wait(0.05)
 				firetouchinterest(hrp, desc.Parent, 1)
+			end)
+		elseif desc:IsA("ProximityPrompt") and typeof(fireproximityprompt) == "function" then
+			pcall(function()
+				fireproximityprompt(desc)
 			end)
 		end
 	end
@@ -131,7 +147,6 @@ screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screenGui.Parent = playerGui
 
 local mainFrame = Instance.new("Frame")
-mainFrame.Name = "MainFrame"
 mainFrame.Size = UDim2.new(0, 250, 0, 165)
 mainFrame.Position = UDim2.new(0.5, -125, 0.35, -82)
 mainFrame.BackgroundColor3 = Color3.fromRGB(20, 22, 28)
@@ -149,7 +164,6 @@ mainStroke.Thickness = 1.2
 mainStroke.Parent = mainFrame
 
 local topBar = Instance.new("Frame")
-topBar.Name = "TopBar"
 topBar.Size = UDim2.new(1, 0, 0, 38)
 topBar.BackgroundColor3 = Color3.fromRGB(28, 31, 40)
 topBar.BorderSizePixel = 0
@@ -192,14 +206,12 @@ minCorner.CornerRadius = UDim.new(0, 7)
 minCorner.Parent = minBtn
 
 local contentFrame = Instance.new("Frame")
-contentFrame.Name = "ContentFrame"
 contentFrame.Size = UDim2.new(1, -24, 1, -50)
 contentFrame.Position = UDim2.new(0, 12, 0, 44)
 contentFrame.BackgroundTransparency = 1
 contentFrame.Parent = mainFrame
 
 local statusCard = Instance.new("Frame")
-statusCard.Name = "StatusCard"
 statusCard.Size = UDim2.new(1, 0, 0, 52)
 statusCard.BackgroundColor3 = Color3.fromRGB(30, 34, 45)
 statusCard.BorderSizePixel = 0
@@ -229,7 +241,7 @@ local statusTitle = Instance.new("TextLabel")
 statusTitle.Size = UDim2.new(1, -34, 0, 18)
 statusTitle.Position = UDim2.new(0, 30, 0, 7)
 statusTitle.BackgroundTransparency = 1
-statusTitle.Text = "STATUS • RƯƠNG TRONG SERVER"
+statusTitle.Text = "STATUS • RƯƠNG ĐÃ TẢI TRONG MAP"
 statusTitle.TextColor3 = Color3.fromRGB(150, 160, 182)
 statusTitle.TextSize = 10
 statusTitle.Font = Enum.Font.GothamBold
@@ -248,7 +260,6 @@ chestCountLabel.TextXAlignment = Enum.TextXAlignment.Left
 chestCountLabel.Parent = statusCard
 
 local toggleBtn = Instance.new("TextButton")
-toggleBtn.Name = "ToggleFarmButton"
 toggleBtn.Size = UDim2.new(1, 0, 0, 44)
 toggleBtn.Position = UDim2.new(0, 0, 1, -44)
 toggleBtn.BackgroundColor3 = Color3.fromRGB(59, 130, 246)
@@ -263,99 +274,68 @@ local toggleCorner = Instance.new("UICorner")
 toggleCorner.CornerRadius = UDim.new(0, 9)
 toggleCorner.Parent = toggleBtn
 
--- ================= KÉO THẢ & THU GỌN =================
-local dragging = false
-local dragInput, dragStart, startPos
-
+-- Kéo thả
+local dragging, dragInput, dragStart, startPos
 topBar.InputBegan:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 		dragging = true
 		dragStart = input.Position
 		startPos = mainFrame.Position
 		input.Changed:Connect(function()
-			if input.UserInputState == Enum.UserInputState.End then
-				dragging = false
-			end
+			if input.UserInputState == Enum.UserInputState.End then dragging = false end
 		end)
 	end
 end)
-
 topBar.InputChanged:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 		dragInput = input
 	end
 end)
-
 UserInputService.InputChanged:Connect(function(input)
 	if input == dragInput and dragging then
 		local delta = input.Position - dragStart
-		mainFrame.Position = UDim2.new(
-			startPos.X.Scale,
-			startPos.X.Offset + delta.X,
-			startPos.Y.Scale,
-			startPos.Y.Offset + delta.Y
-		)
+		mainFrame.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
 	end
 end)
 
+-- Thu gọn
 local isMinimized = false
 minBtn.MouseButton1Click:Connect(function()
 	isMinimized = not isMinimized
 	if isMinimized then
 		contentFrame.Visible = false
 		minBtn.Text = "+"
-		TweenService:Create(mainFrame, TweenInfo.new(0.2, Enum.EasingStyle.Quad), {
-			Size = UDim2.new(0, 250, 0, 38)
-		}):Play()
+		TweenService:Create(mainFrame, TweenInfo.new(0.2), { Size = UDim2.new(0, 250, 0, 38) }):Play()
 	else
 		minBtn.Text = "-"
-		TweenService:Create(mainFrame, TweenInfo.new(0.2, Enum.EasingStyle.Quad), {
-			Size = UDim2.new(0, 250, 0, 165)
-		}):Play()
+		TweenService:Create(mainFrame, TweenInfo.new(0.2), { Size = UDim2.new(0, 250, 0, 165) }):Play()
 		task.wait(0.15)
-		if not isMinimized then
-			contentFrame.Visible = true
-		end
+		if not isMinimized then contentFrame.Visible = true end
 	end
 end)
 
--- ================= CẬP NHẬT STATUS SỐ LƯỢNG RƯƠNG =================
+-- Cập nhật Status
 task.spawn(function()
 	while screenGui.Parent do
 		local chests = getChests()
 		local count = #chests
 		chestCountLabel.Text = "Hiện có: " .. tostring(count) .. " rương"
-
-		if count > 0 then
-			statusDot.BackgroundColor3 = Color3.fromRGB(34, 197, 94)
-		else
-			statusDot.BackgroundColor3 = Color3.fromRGB(239, 68, 68)
-		end
-
+		statusDot.BackgroundColor3 = count > 0 and Color3.fromRGB(34, 197, 94) or Color3.fromRGB(239, 68, 68)
 		task.wait(0.5)
 	end
 end)
 
--- ================= LOGIC AUTO FARM TELE THẲNG VÀO RƯƠNG =================
+-- Auto Farm
 local farming = false
-
-local function updateToggleVisual()
-	if farming then
-		toggleBtn.Text = "FARM CHEST: ON"
-		TweenService:Create(toggleBtn, TweenInfo.new(0.18), {
-			BackgroundColor3 = Color3.fromRGB(22, 163, 74)
-		}):Play()
-	else
-		toggleBtn.Text = "FARM CHEST: OFF"
-		TweenService:Create(toggleBtn, TweenInfo.new(0.18), {
-			BackgroundColor3 = Color3.fromRGB(59, 130, 246)
-		}):Play()
-	end
-end
-
 toggleBtn.MouseButton1Click:Connect(function()
 	farming = not farming
-	updateToggleVisual()
+	if farming then
+		toggleBtn.Text = "FARM CHEST: ON"
+		TweenService:Create(toggleBtn, TweenInfo.new(0.18), { BackgroundColor3 = Color3.fromRGB(22, 163, 74) }):Play()
+	else
+		toggleBtn.Text = "FARM CHEST: OFF"
+		TweenService:Create(toggleBtn, TweenInfo.new(0.18), { BackgroundColor3 = Color3.fromRGB(59, 130, 246) }):Play()
+	end
 end)
 
 task.spawn(function()
@@ -364,19 +344,16 @@ task.spawn(function()
 			local chests = getChests()
 			for _, chestData in ipairs(chests) do
 				if not farming then break end
-
 				local character = player.Character
 				local hrp = character and character:FindFirstChild("HumanoidRootPart")
 				local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 
-				if chestData.CFrame and hrp and humanoid and humanoid.Health > 0 then
+				if chestData.Part and chestData.Part.Parent and hrp and humanoid and humanoid.Health > 0 then
 					hrp.AssemblyLinearVelocity = Vector3.zero
 					hrp.AssemblyAngularVelocity = Vector3.zero
-					hrp.CFrame = chestData.CFrame * CFrame.new(0, CONFIG.HeightOffset, 0)
-
+					hrp.CFrame = chestData.Part.CFrame * CFrame.new(0, CONFIG.HeightOffset, 0)
 					interactWithChest(chestData)
 				end
-
 				task.wait(CONFIG.TeleportDelay)
 			end
 		end
