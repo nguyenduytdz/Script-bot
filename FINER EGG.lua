@@ -1,4 +1,4 @@
--- [[ BLOX FRUITS INSTANT TELEPORT CHEST FARM + ISLAND SCAN + FAST HOP ]] --
+-- [[ BLOX FRUITS FAST TELE CHEST FARM + AUTO RE-EXEC ON HOP ]] --
 
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
@@ -15,64 +15,105 @@ if playerGui:FindFirstChild("ChestFarmMenuGui") then
 end
 
 local CONFIG = {
-	TeleportDelay = 0.28,         -- Thời gian nghỉ giữa mỗi lần tele thẳng vào rương
-	HeightOffset = 1.2,           -- Tele thẳng vào ngay tâm/trên rương
-	MaxTimePerChest = 1.2,        -- Thời gian tối đa xử lý 1 rương trước khi chuyển rương khác
-	MaxChestSize = 14,            -- Loại bỏ các part lớn như đảo/sàn nhà
-	DisableCollision = true,      -- Tắt va chạm nhân vật để tele xuyên vật cản mượt
-	IslandScanWait = 0.65,        -- Thời gian chờ map tải rương khi tele tới tọa độ đảo mới
-	PreferLowPlayerServer = true, -- Ưu tiên server ít người khi Hop
+	TeleportDelay = 0.08,         -- Giảm độ trễ để tele sang rương tiếp theo nhanh hơn
+	HeightOffset = 1.0,           -- Tele thẳng vào ngay trên rương
+	MaxTimePerChest = 0.65,       -- Giảm tối đa thời gian xử lý 1 rương để không bị chậm nhịp
+	MaxChestSize = 14,
+	DisableCollision = true,
+	IslandScanWait = 0.35,        -- Tải nhanh rương khi chuyển sang cụm đảo tiếp theo
+	PreferLowPlayerServer = true,
+	AutoResumeAfterHop = true,    -- Tự bật lại Farm Chest sau khi vào server mới
 }
 
--- Tọa độ các cụm đảo theo từng Sea để kích hoạt StreamingEnabled tải rương toàn map
 local SEA_WAYPOINTS = {
-	-- Sea 1 (PlaceId: 2753915549)
 	[2753915549] = {
-		Vector3.new(1071, 16, 1426),     -- Starter Island / Marine
-		Vector3.new(-1603, 36, 145),     -- Jungle
-		Vector3.new(-1181, 4, 3803),     -- Pirate Village
-		Vector3.new(944, 20, 4373),      -- Desert
-		Vector3.new(-4607, 872, -1667),  -- Skylands
-		Vector3.new(4851, 5, 718),       -- Prison
-		Vector3.new(-1442, 62, -2832),   -- Colosseum
-		Vector3.new(-5231, 8, 8500),     -- Magma Village
-		Vector3.new(61163, 11, 1819),    -- Underwater City
-		Vector3.new(5244, 38, 4050),     -- Fountain City
+		Vector3.new(1071, 16, 1426),
+		Vector3.new(-1603, 36, 145),
+		Vector3.new(-1181, 4, 3803),
+		Vector3.new(944, 20, 4373),
+		Vector3.new(-4607, 872, -1667),
+		Vector3.new(4851, 5, 718),
+		Vector3.new(-1442, 62, -2832),
+		Vector3.new(-5231, 8, 8500),
+		Vector3.new(61163, 11, 1819),
+		Vector3.new(5244, 38, 4050),
 	},
-	-- Sea 2 (PlaceId: 4442272183)
 	[4442272183] = {
-		Vector3.new(-11, 29, 2771),      -- Kingdom of Rose
-		Vector3.new(-2272, 72, -3156),   -- Green Zone
-		Vector3.new(-5411, 48, -721),    -- Graveyard
-		Vector3.new(753, 408, -5274),    -- Snow Mountain
-		Vector3.new(-5924, 15, -4530),   -- Hot and Cold
-		Vector3.new(-3052, 239, -10191), -- Cursed Ship
-		Vector3.new(5749, 28, -6421),    -- Ice Castle
-		Vector3.new(-5084, 314, -3150),  -- Forgotten Island
+		Vector3.new(-11, 29, 2771),
+		Vector3.new(-2272, 72, -3156),
+		Vector3.new(-5411, 48, -721),
+		Vector3.new(753, 408, -5274),
+		Vector3.new(-5924, 15, -4530),
+		Vector3.new(-3052, 239, -10191),
+		Vector3.new(5749, 28, -6421),
+		Vector3.new(-5084, 314, -3150),
 	},
-	-- Sea 3 (PlaceId: 7449423635)
 	[7449423635] = {
-		Vector3.new(-288, 73, 5342),     -- Port Town
-		Vector3.new(5730, 601, -282),    -- Hydra Island
-		Vector3.new(2828, 442, -911),    -- Great Tree
-		Vector3.new(-11993, 331, -8844), -- Floating Turtle
-		Vector3.new(-5073, 314, -3150),  -- Castle on the Sea
-		Vector3.new(-9515, 142, 5537),   -- Haunted Castle
-		Vector3.new(-2097, 38, -10192),  -- Sea of Treats / Cake Land
-		Vector3.new(-16269, 23, 1371),   -- Tiki Outpost
+		Vector3.new(-288, 73, 5342),
+		Vector3.new(5730, 601, -282),
+		Vector3.new(2828, 442, -911),
+		Vector3.new(-11993, 331, -8844),
+		Vector3.new(-5073, 314, -3150),
+		Vector3.new(-9515, 142, 5537),
+		Vector3.new(-2097, 38, -10192),
+		Vector3.new(-16269, 23, 1371),
 	}
 }
 
--- ================= HÀM ĐỔI SERVER NHANH (FAST SERVER HOP) =================
+-- ================= TỰ CHẠY LẠI SCRIPT KHI ĐỔI SERVER =================
+local farming = false
+local autoHopEnabled = true
 local isHopping = false
+local queuedOnce = false
+
+local function getReExecuteSource(shouldAutoFarm)
+	local autoFlag = shouldAutoFarm and "true" or "false"
+	-- Nếu Executor có lưu script gốc hoặc dùng loadstring/clipboard, ưu tiên chạy lại sạch sẽ
+	return string.format([[
+		getgenv().CF_AUTO_START = %s
+		local src = getgenv().CF_SCRIPT_SOURCE
+		if type(src) == "string" and #src > 100 then
+			local fn = loadstring(src)
+			if fn then pcall(fn) end
+		end
+	]], autoFlag)
+end
+
+-- Lưu mã nguồn hiện tại nếu Executor hỗ trợ debug/getinfo hoặc chạy từ file/chuỗi
+pcall(function()
+	if not getgenv().CF_SCRIPT_SOURCE and debug and debug.info then
+		local infoSource = debug.info(1, "s")
+		if type(infoSource) == "string" and #infoSource > 100 and not string.match(infoSource, "^%[C%]") then
+			getgenv().CF_SCRIPT_SOURCE = infoSource
+		end
+	end
+end)
+
+local function queueScriptOnTeleport(shouldAutoFarm)
+	if queuedOnce then return end
+	local queueFn = queue_on_teleport
+		or (syn and syn.queue_on_teleport)
+		or (fluxus and fluxus.queue_on_teleport)
+
+	if typeof(queueFn) == "function" then
+		pcall(function()
+			queueFn(getReExecuteSource(shouldAutoFarm))
+			queuedOnce = true
+		end)
+	end
+end
+
+-- ================= FAST SERVER HOP =================
 local visitedServers = { [game.JobId] = true }
 
 local function fastServerHop(statusCallback)
 	if isHopping then return end
 	isHopping = true
 
+	queueScriptOnTeleport(CONFIG.AutoResumeAfterHop and farming)
+
 	if statusCallback then
-		statusCallback("Đang tìm server mới...")
+		statusCallback("Đang nhảy server nhanh...")
 	end
 
 	local placeId = game.PlaceId
@@ -117,7 +158,7 @@ local function fastServerHop(statusCallback)
 			visitedServers[chosen.id] = true
 
 			if statusCallback then
-				statusCallback(string.format("Đang nhảy server (%d/%d)...", chosen.playing, chosen.maxPlayers))
+				statusCallback(string.format("Hop -> (%d/%d)...", chosen.playing, chosen.maxPlayers))
 			end
 
 			pcall(function()
@@ -125,25 +166,27 @@ local function fastServerHop(statusCallback)
 			end)
 		else
 			if statusCallback then
-				statusCallback("Đang chuyển server dự phòng...")
+				statusCallback("Hop dự phòng...")
 			end
 			pcall(function()
 				TeleportService:Teleport(placeId, player)
 			end)
 		end
 
-		task.wait(4)
+		task.wait(3.5)
 		isHopping = false
+		queuedOnce = false
 	end)
 end
 
 TeleportService.TeleportInitFailed:Connect(function()
 	isHopping = false
-	task.wait(0.2)
+	queuedOnce = false
+	task.wait(0.15)
 	fastServerHop()
 end)
 
--- ================= CHỐNG LẶP LẠI 1 VỊ TRÍ =================
+-- ================= CHỐNG LẶP 1 VỊ TRÍ =================
 local spotAttempts = {}
 local blockedSpots = {}
 
@@ -188,7 +231,7 @@ local function recordSpotVisit(pos)
 	return false
 end
 
--- ================= HÀM HỖ TRỢ NHÂN VẬT & TELE THẲNG =================
+-- ================= TELE THẲNG & QUÉT RƯƠNG =================
 local function getCharacterParts()
 	local character = player.Character
 	if not character or not character.Parent then return nil, nil, nil end
@@ -238,10 +281,7 @@ local function isPartReasonableSize(part)
 	if sz.X > CONFIG.MaxChestSize or sz.Y > CONFIG.MaxChestSize or sz.Z > CONFIG.MaxChestSize then
 		return false
 	end
-	if sz.Magnitude < 0.4 then
-		return false
-	end
-	return true
+	return sz.Magnitude >= 0.4
 end
 
 local function resolveTargetPart(obj)
@@ -330,7 +370,7 @@ local function triggerTouch(hrp, part)
 	if typeof(firetouchinterest) == "function" then
 		pcall(function()
 			firetouchinterest(hrp, part, 0)
-			task.wait(0.03)
+			task.wait(0.015)
 			firetouchinterest(hrp, part, 1)
 		end)
 	end
@@ -377,11 +417,10 @@ local function farmSingleChest(chestData, farmingFlagGetter)
 		end
 
 		if (hrp.Position - chestData.Part.Position).Magnitude <= 14 then
-			task.wait(0.08)
 			break
 		end
 
-		task.wait(0.1)
+		task.wait(0.04)
 	end
 
 	return true
@@ -432,7 +471,7 @@ local titleLabel = Instance.new("TextLabel")
 titleLabel.Size = UDim2.new(1, -70, 1, 0)
 titleLabel.Position = UDim2.new(0, 14, 0, 0)
 titleLabel.BackgroundTransparency = 1
-titleLabel.Text = "INSTANT TELE CHEST"
+titleLabel.Text = "TURBO TELE + AUTO HOP"
 titleLabel.TextColor3 = Color3.fromRGB(240, 244, 255)
 titleLabel.TextSize = 13
 titleLabel.Font = Enum.Font.GothamBold
@@ -511,7 +550,7 @@ local stateSubLabel = Instance.new("TextLabel")
 stateSubLabel.Size = UDim2.new(1, -34, 0, 14)
 stateSubLabel.Position = UDim2.new(0, 30, 0, 41)
 stateSubLabel.BackgroundTransparency = 1
-stateSubLabel.Text = "Tele thẳng + Quét các đảo"
+stateSubLabel.Text = "Tele nhanh + Tự chạy lại khi Hop"
 stateSubLabel.TextColor3 = Color3.fromRGB(130, 190, 155)
 stateSubLabel.TextSize = 10
 stateSubLabel.Font = Enum.Font.GothamMedium
@@ -610,39 +649,37 @@ task.spawn(function()
 		local count = (ok and type(chests) == "table") and #chests or 0
 		chestCountLabel.Text = "Còn lại: " .. tostring(count) .. " rương"
 		statusDot.BackgroundColor3 = count > 0 and Color3.fromRGB(34, 197, 94) or Color3.fromRGB(239, 68, 68)
-		task.wait(0.4)
+		task.wait(0.25)
 	end
 end)
 
--- Xử lý nút bấm
-local farming = false
-local autoHopEnabled = true
-local islandIndex = 0
-
-toggleBtn.MouseButton1Click:Connect(function()
-	farming = not farming
+local function setFarmingState(state)
+	farming = state
 	if farming then
-		islandIndex = 0
 		toggleBtn.Text = "FARM CHEST: ON"
-		stateSubLabel.Text = "Đang tele thẳng tới rương..."
-		TweenService:Create(toggleBtn, TweenInfo.new(0.18), { BackgroundColor3 = Color3.fromRGB(22, 163, 74) }):Play()
+		stateSubLabel.Text = "Đang tele nhanh tới rương..."
+		TweenService:Create(toggleBtn, TweenInfo.new(0.15), { BackgroundColor3 = Color3.fromRGB(22, 163, 74) }):Play()
 	else
 		toggleBtn.Text = "FARM CHEST: OFF"
 		stateSubLabel.Text = "Đã tạm dừng farm"
 		local character = getCharacterParts()
 		setNoClip(character, false)
-		TweenService:Create(toggleBtn, TweenInfo.new(0.18), { BackgroundColor3 = Color3.fromRGB(59, 130, 246) }):Play()
+		TweenService:Create(toggleBtn, TweenInfo.new(0.15), { BackgroundColor3 = Color3.fromRGB(59, 130, 246) }):Play()
 	end
+end
+
+toggleBtn.MouseButton1Click:Connect(function()
+	setFarmingState(not farming)
 end)
 
 autoHopBtn.MouseButton1Click:Connect(function()
 	autoHopEnabled = not autoHopEnabled
 	if autoHopEnabled then
 		autoHopBtn.Text = "AUTO HOP: ON"
-		TweenService:Create(autoHopBtn, TweenInfo.new(0.18), { BackgroundColor3 = Color3.fromRGB(234, 88, 12) }):Play()
+		TweenService:Create(autoHopBtn, TweenInfo.new(0.15), { BackgroundColor3 = Color3.fromRGB(234, 88, 12) }):Play()
 	else
 		autoHopBtn.Text = "AUTO HOP: OFF"
-		TweenService:Create(autoHopBtn, TweenInfo.new(0.18), { BackgroundColor3 = Color3.fromRGB(71, 85, 105) }):Play()
+		TweenService:Create(autoHopBtn, TweenInfo.new(0.15), { BackgroundColor3 = Color3.fromRGB(71, 85, 105) }):Play()
 	end
 end)
 
@@ -652,7 +689,17 @@ hopNowBtn.MouseButton1Click:Connect(function()
 	end)
 end)
 
--- Vòng lặp chính: Tele thẳng -> Quét qua các đảo -> Auto Hop
+-- Tự bật lại nếu vừa Hop từ server trước sang
+if getgenv().CF_AUTO_START == true then
+	getgenv().CF_AUTO_START = false
+	task.defer(function()
+		task.wait(0.8)
+		setFarmingState(true)
+	end)
+end
+
+-- Vòng lặp Tele nhanh
+local islandIndex = 0
 task.spawn(function()
 	local waypoints = SEA_WAYPOINTS[game.PlaceId] or {}
 
@@ -662,20 +709,18 @@ task.spawn(function()
 			if ok and type(chests) == "table" and #chests > 0 then
 				for _, chestData in ipairs(chests) do
 					if not farming or isHopping then break end
-					stateSubLabel.Text = string.format("Tele thẳng rương (%.0fm)", chestData.Distance)
+					stateSubLabel.Text = string.format("Tele rương (%.0fm)", chestData.Distance)
 					farmSingleChest(chestData, function() return farming and not isHopping end)
 					task.wait(CONFIG.TeleportDelay)
 				end
 			else
-				-- Đảo hiện tại đã hết rương -> Tele sang điểm đảo tiếp theo để tải rương của đảo đó
 				if #waypoints > 0 and islandIndex < #waypoints then
 					islandIndex += 1
 					local nextPos = waypoints[islandIndex]
-					stateSubLabel.Text = string.format("Quét đảo tiếp theo (%d/%d)...", islandIndex, #waypoints)
+					stateSubLabel.Text = string.format("Quét đảo %d/%d...", islandIndex, #waypoints)
 					instantTeleport(CFrame.new(nextPos))
 					task.wait(CONFIG.IslandScanWait)
 				else
-					-- Đã quét qua hết các cụm đảo mà vẫn không còn rương
 					islandIndex = 0
 					if autoHopEnabled then
 						fastServerHop(function(msg)
@@ -683,12 +728,12 @@ task.spawn(function()
 						end)
 					else
 						table.clear(visitedParts)
-						stateSubLabel.Text = "Hết rương toàn map (Auto Hop tắt)"
-						task.wait(0.8)
+						stateSubLabel.Text = "Hết rương (Auto Hop tắt)"
+						task.wait(0.5)
 					end
 				end
 			end
 		end
-		task.wait(0.15)
+		task.wait(0.08)
 	end
 end)
