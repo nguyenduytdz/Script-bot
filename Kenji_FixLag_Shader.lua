@@ -24,7 +24,7 @@ local HUB_SCRIPT_NAME = "Snipe For Animals Hub"
 local HUB_RAW_URL = "https://scriptblox.com/raw/Snipe-For-Animals-ADONISHUB-or-Auto-Train-Instant-Snipe-239184"
 
 -- Cấu hình cầu nối xuyên mạng (phải khớp PREFIX bên Termux)
-local CHANNEL_PREFIX = "kenji_vn_2026_demo_"
+local CHANNEL_PREFIX = "kenji_phienban_mod_"
 local STATUS_URL = "https://ntfy.sh/" .. CHANNEL_PREFIX .. "status"
 local KICK_POLL_URL = "https://ntfy.sh/" .. CHANNEL_PREFIX .. "kick/json?poll=1&since=30s"
 local KICK_TEXT = "bạn đã bị kick khỏi sever script này vui lòng vào lại"
