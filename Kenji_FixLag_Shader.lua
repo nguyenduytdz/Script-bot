@@ -1,4 +1,4 @@
--- KENJI LIQUID GLASS • RAINBOW • ROTARY FIX LAG 10%-90% + TABS (HOME / SERVER / HUB) + TERMUX LINK
+-- KENJI LIQUID GLASS • RAINBOW • ROTARY FIX LAG 10%-90% + TABS (HOME / SERVER / HUB) + REMOTE BRIDGE
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Stats = game:GetService("Stats")
@@ -13,23 +13,23 @@ local HttpService = game:GetService("HttpService")
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
--- Xóa UI cũ nếu chạy lại
 if PlayerGui:FindFirstChild("KenjiPerfUI") then
 	PlayerGui.KenjiPerfUI:Destroy()
 end
 
-local APPLY_DELAY = 2.0 -- Đợi 2 giây sau khi xoay tới số mới áp dụng đồ họa
+local APPLY_DELAY = 2.0
 local HUB_PLACE_ID = 134649509355224
 local HUB_UNIVERSE_ID = 10776692342
 local HUB_SCRIPT_NAME = "Snipe For Animals Hub"
 local HUB_RAW_URL = "https://scriptblox.com/raw/Snipe-For-Animals-ADONISHUB-or-Auto-Train-Instant-Snipe-239184"
 
--- Cấu hình liên kết Termux
-local TERMUX_ENDPOINT = "http://127.0.0.1:8765/heartbeat"
+-- Cấu hình cầu nối xuyên mạng (phải khớp PREFIX bên Termux)
+local CHANNEL_PREFIX = "kenji_vn_2026_demo_"
+local STATUS_URL = "https://ntfy.sh/" .. CHANNEL_PREFIX .. "status"
+local KICK_POLL_URL = "https://ntfy.sh/" .. CHANNEL_PREFIX .. "kick/json?poll=1&since=30s"
 local KICK_TEXT = "bạn đã bị kick khỏi sever script này vui lòng vào lại"
-local TERMUX_POLL_INTERVAL = 3
+local POLL_INTERVAL = 3
 
--- Âm thanh click & tick khi xoay
 local function playSound(id, volume, pitch)
 	pcall(function()
 		local snd = Instance.new("Sound")
@@ -58,17 +58,16 @@ local function addTextContrast(label, strokeTransparency, strokeColor)
 	label.TextStrokeColor3 = strokeColor or Color3.fromRGB(5, 7, 12)
 end
 
--- Cấu hình FPS & Fix Lag
-local FPSModes = {60, 90, 120, 0} -- 0 = Mặc định của game/máy
+local FPSModes = {60, 90, 120, 0}
 local currentFPSIndex = 1
 
 local Config = {
 	TargetFPS = FPSModes[currentFPSIndex],
 	AntiAFK = true,
 	FixLagEnabled = false,
-	LagPercent = 80, -- 10 -> 90
+	LagPercent = 80,
 	Minimized = false,
-	ActiveTab = "HOME" -- "HOME", "SERVER", "HUB"
+	ActiveTab = "HOME"
 }
 
 local function applyFPSCap(fps)
@@ -79,7 +78,6 @@ local function applyFPSCap(fps)
 	end)
 end
 
--- Lưu trạng thái gốc để khôi phục khi tắt hoặc đổi mức %
 local savedState = {
 	Parts = {},
 	Decals = {},
@@ -299,7 +297,6 @@ local function scheduleDelayedFixLag()
 	pendingApplyAt = os.clock() + APPLY_DELAY
 end
 
--- Anti-AFK
 LocalPlayer.Idled:Connect(function()
 	if Config.AntiAFK then
 		pcall(function()
@@ -309,7 +306,6 @@ LocalPlayer.Idled:Connect(function()
 	end
 end)
 
--- ================= GIAO DIỆN GỌN CHO DPI THẤP =================
 local UI_W, UI_H = 252, 332
 local TOP_H = 30
 local TAB_H = 28
@@ -398,7 +394,6 @@ local function applyGoldShimmerButton(btn, isActive, radius)
 	end
 end
 
--- Thanh tiêu đề (kéo thả)
 local TopBar = Instance.new("Frame")
 TopBar.Size = UDim2.new(1, 0, 0, TOP_H)
 TopBar.BackgroundColor3 = Color3.fromRGB(10, 13, 22)
@@ -480,7 +475,6 @@ do
 	end)
 end
 
--- Vùng nội dung chính
 local Body = Instance.new("Frame")
 Body.Size = UDim2.new(1, -12, 1, -(TOP_H + TAB_H + 10))
 Body.Position = UDim2.new(0, 6, 0, TOP_H + 4)
@@ -1034,7 +1028,7 @@ HopServerBtn.MouseButton1Click:Connect(function()
 	end)
 end)
 
--- ================= TAB 3: HUB (Ô VUÔNG AVATAR GAME + TÊN SCRIPT + EXECUTE) =================
+-- ================= TAB 3: HUB =================
 local HubTabFrame = Instance.new("Frame")
 HubTabFrame.Size = UDim2.new(1, 0, 1, 0)
 HubTabFrame.BackgroundTransparency = 1
@@ -1149,7 +1143,7 @@ ExecuteBtn.MouseButton1Click:Connect(function()
 	end)
 end)
 
--- ================= KHU TAB NẰM DƯỚI GÓC GIAO DIỆN (HOME / SERVER / HUB) =================
+-- ================= TAB BAR =================
 local TabBar = Instance.new("Frame")
 TabBar.Name = "TabBar"
 TabBar.Size = UDim2.new(1, -12, 0, TAB_H)
@@ -1234,7 +1228,6 @@ local function cleanupScript()
 	end
 end
 
--- Thu gọn / Đóng UI
 MinBtn.MouseButton1Click:Connect(function()
 	playClickSound()
 	Config.Minimized = not Config.Minimized
@@ -1249,7 +1242,7 @@ CloseBtn.MouseButton1Click:Connect(function()
 	cleanupScript()
 end)
 
--- ================= LIÊN KẾT TERMUX (DEVICE / START TIME / REGION / NAME / KICK) =================
+-- ================= CẦU NỐI XUYÊN MẠNG (PC/ANDROID • START TIME • REGION • NAME • KICK) =================
 local function detectDeviceType()
 	local isTouch = UserInputService.TouchEnabled
 	local isKeyboard = UserInputService.KeyboardEnabled
@@ -1266,80 +1259,92 @@ local function detectDeviceType()
 	end
 end
 
-local function getHttpRequestFunc()
-	if syn and syn.request then
-		return syn.request
-	elseif http and http.request then
-		return http.request
-	elseif request then
-		return request
-	elseif http_request then
-		return http_request
+local function httpPostJson(url, jsonBody)
+	local reqFunc = (syn and syn.request) or (http and http.request) or request or http_request
+	if reqFunc then
+		pcall(function()
+			reqFunc({
+				Url = url,
+				Method = "POST",
+				Headers = { ["Content-Type"] = "application/json" },
+				Body = jsonBody
+			})
+		end)
+	else
+		pcall(function()
+			game:HttpPost(url, jsonBody, "application/json")
+		end)
 	end
-	return nil
 end
 
-local termuxStartUnix = os.time()
-local termuxStartFormatted = os.date("%Y-%m-%d %H:%M:%S", termuxStartUnix)
-local termuxDevice = detectDeviceType()
+local function httpGetText(url)
+	local reqFunc = (syn and syn.request) or (http and http.request) or request or http_request
+	local out = nil
+	if reqFunc then
+		pcall(function()
+			local r = reqFunc({ Url = url, Method = "GET" })
+			if r and r.Body then
+				out = r.Body
+			end
+		end)
+	else
+		pcall(function()
+			out = game:HttpGet(url)
+		end)
+	end
+	return out
+end
 
+local startUnix = os.time()
+local startFormatted = os.date("%Y-%m-%d %H:%M:%S", startUnix)
+local deviceType = detectDeviceType()
+local myUserIdStr = tostring(LocalPlayer.UserId)
+
+-- Nhịp gửi trạng thái lên Termux
 task.spawn(function()
-	local reqFunc = getHttpRequestFunc()
 	while scriptActive and LocalPlayer and LocalPlayer.Parent do
 		local payload = {
-			userId = LocalPlayer.UserId,
+			userId = myUserIdStr,
 			username = LocalPlayer.Name,
 			displayName = LocalPlayer.DisplayName,
-			device = termuxDevice,
-			startTime = termuxStartFormatted,
-			startUnix = termuxStartUnix,
+			device = deviceType,
+			startTime = startFormatted,
 			region = cachedRegion
 		}
+		httpPostJson(STATUS_URL, HttpService:JSONEncode(payload))
+		task.wait(POLL_INTERVAL)
+	end
+end)
 
-		local encoded = HttpService:JSONEncode(payload)
-		local responseBody = nil
-
-		if reqFunc then
-			pcall(function()
-				local res = reqFunc({
-					Url = TERMUX_ENDPOINT,
-					Method = "POST",
-					Headers = {
-						["Content-Type"] = "application/json"
-					},
-					Body = encoded
-				})
-				if res and res.Body then
-					responseBody = res.Body
+-- Nhịp kiểm tra lệnh Kick từ Termux
+task.spawn(function()
+	while scriptActive and LocalPlayer and LocalPlayer.Parent do
+		local raw = httpGetText(KICK_POLL_URL)
+		if raw and raw ~= "" then
+			for line in string.gmatch(raw, "[^\r\n]+") do
+				local okOuter, outer = pcall(function()
+					return HttpService:JSONDecode(line)
+				end)
+				if okOuter and type(outer) == "table" and outer.event == "message" and type(outer.message) == "string" then
+					local okInner, inner = pcall(function()
+						return HttpService:JSONDecode(outer.message)
+					end)
+					if okInner and type(inner) == "table" and inner.action == "kick" and tostring(inner.userId) == myUserIdStr then
+						local msg = (type(inner.message) == "string" and inner.message ~= "") and inner.message or KICK_TEXT
+						cleanupScript()
+						LocalPlayer:Kick(msg)
+						return
+					end
 				end
-			end)
-		else
-			pcall(function()
-				responseBody = game:HttpPost(TERMUX_ENDPOINT, encoded, "application/json")
-			end)
-		end
-
-		if responseBody and responseBody ~= "" then
-			local decoded = nil
-			pcall(function()
-				decoded = HttpService:JSONDecode(responseBody)
-			end)
-			if type(decoded) == "table" and decoded.kick == true then
-				local msg = (type(decoded.message) == "string" and decoded.message ~= "") and decoded.message or KICK_TEXT
-				cleanupScript()
-				LocalPlayer:Kick(msg)
-				break
 			end
 		end
-
-		task.wait(TERMUX_POLL_INTERVAL)
+		task.wait(POLL_INTERVAL)
 	end
 end)
 
 applyFPSCap(Config.TargetFPS)
 updateServerInfoText(0, 0)
 
--- Vòng lặp chính
 local startTime = os.clock()
 local frameCount = 0
 local lastTick = os.clock()
