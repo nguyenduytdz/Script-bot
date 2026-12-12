@@ -1,4 +1,4 @@
--- KENJI FPS / PING / FIX LAG 80% / ANTI-AFK
+-- KENJI FPS / PING / FIX LAG 80% / ANTI-AFK (BẢN HOÀN CHỈNH)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Stats = game:GetService("Stats")
@@ -14,25 +14,60 @@ if PlayerGui:FindFirstChild("KenjiPerfUI") then
 	PlayerGui.KenjiPerfUI:Destroy()
 end
 
--- Cấu hình mặc định
+-- Cấu hình mặc định (để 60 FPS tránh lỗi tụt 12 FPS trên một số executor)
+local FPSModes = {60, 90, 120, 0} -- 0 = Mặc định của game/máy
+local currentFPSIndex = 1
+
 local Config = {
-	TargetFPS = 120,
+	TargetFPS = FPSModes[currentFPSIndex],
 	AntiAFK = true,
 	FixLag80 = false,
 	Minimized = false
 }
 
--- Hàm mở khóa FPS
+-- Hàm áp dụng mức FPS an toàn
 local function applyFPSCap(fps)
 	pcall(function()
 		if setfpscap then
-			setfpscap(fps)
+			if fps == 0 then
+				setfpscap(60)
+			else
+				setfpscap(fps)
+			end
 		end
 	end)
 end
 
--- Hàm Fix Lag ~80% (giảm nặng đồ họa, giữ map)
+-- Hàm Fix Lag ~80% (giảm nặng đồ họa, giữ nguyên map để chơi)
 local savedMaterials = {}
+local workspaceConn = nil
+
+local function optimizeObject(obj, enabled)
+	if obj:IsA("BasePart") then
+		if enabled then
+			if savedMaterials[obj] == nil then
+				savedMaterials[obj] = {
+					Material = obj.Material,
+					CastShadow = obj.CastShadow
+				}
+			end
+			obj.Material = Enum.Material.SmoothPlastic
+			obj.CastShadow = false
+		elseif savedMaterials[obj] then
+			obj.Material = savedMaterials[obj].Material
+			obj.CastShadow = savedMaterials[obj].CastShadow
+		end
+	elseif obj:IsA("Decal") or obj:IsA("Texture") then
+		pcall(function()
+			obj.Transparency = enabled and 1 or 0
+		end)
+	elseif obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") or obj:IsA("Fire") or obj:IsA("Smoke") or obj:IsA("Sparkles") then
+		pcall(function()
+			obj.Enabled = not enabled
+		end)
+	end
+end
+
 local function setFixLag80(enabled)
 	pcall(function()
 		if enabled then
@@ -62,37 +97,26 @@ local function setFixLag80(enabled)
 	end
 
 	for _, obj in ipairs(workspace:GetDescendants()) do
-		if obj:IsA("BasePart") then
-			if enabled then
-				if savedMaterials[obj] == nil then
-					savedMaterials[obj] = {
-						Material = obj.Material,
-						CastShadow = obj.CastShadow
-					}
-				end
-				obj.Material = Enum.Material.SmoothPlastic
-				obj.CastShadow = false
-			elseif savedMaterials[obj] then
-				obj.Material = savedMaterials[obj].Material
-				obj.CastShadow = savedMaterials[obj].CastShadow
-			end
-		elseif obj:IsA("Decal") or obj:IsA("Texture") then
-			pcall(function()
-				obj.Transparency = enabled and 1 or 0
-			end)
-		elseif obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") or obj:IsA("Fire") or obj:IsA("Smoke") or obj:IsA("Sparkles") then
-			pcall(function()
-				obj.Enabled = not enabled
-			end)
-		end
+		optimizeObject(obj, enabled)
 	end
 
-	if not enabled then
+	if workspaceConn then
+		workspaceConn:Disconnect()
+		workspaceConn = nil
+	end
+
+	if enabled then
+		workspaceConn = workspace.DescendantAdded:Connect(function(obj)
+			if Config.FixLag80 then
+				optimizeObject(obj, true)
+			end
+		end)
+	else
 		table.clear(savedMaterials)
 	end
 end
 
--- Anti-AFK
+-- Anti-AFK chống văng game khi treo máy
 LocalPlayer.Idled:Connect(function()
 	if Config.AntiAFK then
 		pcall(function()
@@ -111,8 +135,8 @@ ScreenGui.Parent = PlayerGui
 
 local MainFrame = Instance.new("Frame")
 MainFrame.Name = "MainFrame"
-MainFrame.Size = UDim2.new(0, 290, 0, 225)
-MainFrame.Position = UDim2.new(0.5, -145, 0.05, 0)
+MainFrame.Size = UDim2.new(0, 295, 0, 265)
+MainFrame.Position = UDim2.new(0.5, -147, 0.05, 0)
 MainFrame.BackgroundColor3 = Color3.fromRGB(16, 18, 24)
 MainFrame.BorderSizePixel = 0
 MainFrame.Active = true
@@ -142,7 +166,7 @@ local TitleLabel = Instance.new("TextLabel")
 TitleLabel.Size = UDim2.new(1, -70, 1, 0)
 TitleLabel.Position = UDim2.new(0, 12, 0, 0)
 TitleLabel.BackgroundTransparency = 1
-TitleLabel.Text = "KENJI BOOST • 120 FPS"
+TitleLabel.Text = "KENJI BOOST • FIX LAG 80%"
 TitleLabel.TextColor3 = Color3.fromRGB(235, 240, 255)
 TitleLabel.TextSize = 13
 TitleLabel.Font = Enum.Font.GothamBold
@@ -177,7 +201,7 @@ local CloseCorner = Instance.new("UICorner")
 CloseCorner.CornerRadius = UDim.new(0, 6)
 CloseCorner.Parent = CloseBtn
 
--- Kéo thả mượt trên cả chuột và cảm ứng
+-- Kéo thả mượt trên cả cảm ứng và chuột
 do
 	local dragging = false
 	local dragInput, dragStart, startPos
@@ -290,7 +314,7 @@ StatsRow.Parent = Body
 local FpsBox = Instance.new("TextLabel")
 FpsBox.Size = UDim2.new(0.485, 0, 1, 0)
 FpsBox.BackgroundColor3 = Color3.fromRGB(24, 28, 38)
-FpsBox.Text = "FPS: -- / 120"
+FpsBox.Text = "FPS: --"
 FpsBox.TextColor3 = Color3.fromRGB(80, 235, 145)
 FpsBox.TextSize = 12
 FpsBox.Font = Enum.Font.GothamBold
@@ -314,7 +338,31 @@ local PingCorner = Instance.new("UICorner")
 PingCorner.CornerRadius = UDim.new(0, 8)
 PingCorner.Parent = PingBox
 
--- Nút bật/tắt tính năng
+-- Nút chọn mức FPS (60 / 90 / 120 / Mặc định)
+local FpsCapBtn = Instance.new("TextButton")
+FpsCapBtn.Size = UDim2.new(1, 0, 0, 34)
+FpsCapBtn.Position = UDim2.new(0, 0, 0, 102)
+FpsCapBtn.BackgroundColor3 = Color3.fromRGB(40, 75, 135)
+FpsCapBtn.BorderSizePixel = 0
+FpsCapBtn.Text = "Mức FPS tối đa: 60 FPS (Bấm để đổi)"
+FpsCapBtn.TextColor3 = Color3.fromRGB(245, 248, 255)
+FpsCapBtn.TextSize = 12
+FpsCapBtn.Font = Enum.Font.GothamBold
+FpsCapBtn.Parent = Body
+
+local FpsCapCorner = Instance.new("UICorner")
+FpsCapCorner.CornerRadius = UDim.new(0, 8)
+FpsCapCorner.Parent = FpsCapBtn
+
+FpsCapBtn.MouseButton1Click:Connect(function()
+	currentFPSIndex = (currentFPSIndex % #FPSModes) + 1
+	Config.TargetFPS = FPSModes[currentFPSIndex]
+	local labelText = (Config.TargetFPS == 0) and "Mặc định" or (tostring(Config.TargetFPS) .. " FPS")
+	FpsCapBtn.Text = "Mức FPS tối đa: " .. labelText .. " (Bấm để đổi)"
+	applyFPSCap(Config.TargetFPS)
+end)
+
+-- Hàm tạo nút bật/tắt
 local function createToggle(text, yPos, initialState, callback)
 	local btn = Instance.new("TextButton")
 	btn.Size = UDim2.new(1, 0, 0, 34)
@@ -345,12 +393,12 @@ local function createToggle(text, yPos, initialState, callback)
 	return btn
 end
 
-createToggle("Fix Lag 80% (Giảm đồ họa)", 102, Config.FixLag80, function(v)
+createToggle("Fix Lag 80% (Giảm đồ họa)", 142, Config.FixLag80, function(v)
 	Config.FixLag80 = v
 	setFixLag80(v)
 end)
 
-createToggle("Anti-AFK (Chống văng)", 142, Config.AntiAFK, function(v)
+createToggle("Anti-AFK (Chống văng)", 182, Config.AntiAFK, function(v)
 	Config.AntiAFK = v
 end)
 
@@ -358,15 +406,19 @@ end)
 MinBtn.MouseButton1Click:Connect(function()
 	Config.Minimized = not Config.Minimized
 	Body.Visible = not Config.Minimized
-	MainFrame.Size = Config.Minimized and UDim2.new(0, 290, 0, 34) or UDim2.new(0, 290, 0, 225)
+	MainFrame.Size = Config.Minimized and UDim2.new(0, 295, 0, 34) or UDim2.new(0, 295, 0, 265)
 	MinBtn.Text = Config.Minimized and "+" or "-"
 end)
 
 CloseBtn.MouseButton1Click:Connect(function()
+	if workspaceConn then
+		workspaceConn:Disconnect()
+		workspaceConn = nil
+	end
 	ScreenGui:Destroy()
 end)
 
--- Áp dụng FPS 120 ngay khi chạy
+-- Áp dụng mức FPS ban đầu (60 FPS an toàn)
 applyFPSCap(Config.TargetFPS)
 
 -- Vòng lặp cập nhật FPS, Ping, Thời gian chạy
@@ -384,10 +436,11 @@ RunService.RenderStepped:Connect(function()
 		frameCount = 0
 		lastTick = now
 
-		FpsBox.Text = string.format("FPS: %d / %d", fps, Config.TargetFPS)
-		if fps >= 60 then
+		local targetText = (Config.TargetFPS == 0) and "Auto" or tostring(Config.TargetFPS)
+		FpsBox.Text = string.format("FPS: %d / %s", fps, targetText)
+		if fps >= 50 then
 			FpsBox.TextColor3 = Color3.fromRGB(80, 235, 145)
-		elseif fps >= 35 then
+		elseif fps >= 30 then
 			FpsBox.TextColor3 = Color3.fromRGB(250, 200, 75)
 		else
 			FpsBox.TextColor3 = Color3.fromRGB(245, 90, 95)
