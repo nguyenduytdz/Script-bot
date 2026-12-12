@@ -1,4 +1,4 @@
--- Script Gộp: Fix Lag 80% (Giữ Nhân Vật & Mô Hình) + Tab Shader + FPS/Ping + Anti-AFK + Auto-Rejoin + Dọn RAM 60s
+-- KENJI MENU MỚI: Fix Lag 80% (Giữ Màu & Mô Hình) + Shader Lên Màu Rõ + FPS/Ping + Anti-AFK + Auto-Rejoin + Dọn RAM 60s
 local Players = game:GetService("Players")
 local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
@@ -7,6 +7,7 @@ local Stats = game:GetService("Stats")
 local TeleportService = game:GetService("TeleportService")
 local GuiService = game:GetService("GuiService")
 local VirtualUser = game:GetService("VirtualUser")
+local UserInputService = game:GetService("UserInputService")
 local CoreGui = game:GetService("CoreGui")
 
 local LocalPlayer = Players.LocalPlayer
@@ -25,20 +26,9 @@ for _, fn in ipairs({setfpscap, set_fps_cap, fpscap}) do
     end
 end
 
--- 2. FIX LAG 80% (CHỈ GIỮ NHÂN VẬT & CÁC MÔ HÌNH / VẬT THỂ CHÍNH)
-pcall(function()
-    Lighting.GlobalShadows = false
-    Lighting.FogEnd = 5000
-    settings().Rendering.QualityLevel = Enum.QualityLevel.Level02
-
-    local terrain = Workspace:FindFirstChildOfClass("Terrain")
-    if terrain then
-        terrain.WaterWaveSize = 0
-        terrain.WaterWaveSpeed = 0
-        terrain.WaterReflectance = 0
-        terrain.WaterTransparency = 0.2
-    end
-end)
+-- 2. FIX LAG 80% GIỮ MÀU SẮC & MÔ HÌNH (KHÔNG XÓA MÀU / TEXTURE CHÍNH)
+local fixLag80Enabled = true
+local currentShaderPreset = "GoldenAfternoon"
 
 local KEEP_KEYWORDS = {
     "base", "floor", "ground", "platform", "road", "bridge", "wall", "fence",
@@ -48,7 +38,7 @@ local KEEP_KEYWORDS = {
 
 local TRIM_KEYWORDS = {
     "leaf", "leaves", "grass", "bush", "tree", "foliage", "flower", "cloud",
-    "debris", "prop", "deco", "decor", "ornament", "confetti", "lightpart"
+    "debris", "ornament", "confetti"
 }
 
 local function isCharacterOrPet(obj)
@@ -97,10 +87,10 @@ local function isTrimObject(obj)
     return false
 end
 
-local function applyFixLag80(obj)
-    if not obj or not obj.Parent then return end
+local function applyFixLag80KeepColor(obj)
+    if not fixLag80Enabled or not obj or not obj.Parent then return end
 
-    -- Giữ nguyên nhân vật và pet
+    -- Giữ nguyên nhân vật và thú cưng, chỉ tắt hạt/vệt sáng nặng bám theo
     if isCharacterOrPet(obj) then
         if obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") then
             obj.Enabled = false
@@ -108,59 +98,70 @@ local function applyFixLag80(obj)
         return
     end
 
-    -- Tắt hiệu ứng hạt/vệt sáng/lửa/khói nặng
+    -- Tắt hiệu ứng hạt/lửa/khói/vệt sáng gây tụt FPS nặng
     if obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam")
         or obj:IsA("Fire") or obj:IsA("Smoke") or obj:IsA("Sparkles") or obj:IsA("Explosion") then
         obj.Enabled = false
         return
     end
 
-    -- Giữ các mô hình & vật thể chính, chỉ giảm bóng đổ và độ bóng
+    -- Giữ mô hình & vật thể chính, tắt bóng đổ để nhẹ máy nhưng giữ nguyên màu sắc
     if isProtectedModel(obj) then
         if obj:IsA("BasePart") then
             obj.CastShadow = false
-            obj.Reflectance = 0
-            if obj.Material == Enum.Material.Neon or obj.Material == Enum.Material.Glass then
-                obj.Material = Enum.Material.SmoothPlastic
-            end
         end
         return
     end
 
-    -- Cắt bớt các chi tiết trang trí phụ nhỏ gây nặng máy
+    -- Ẩn bớt chi tiết trang trí phụ nhỏ dư thừa
     if isTrimObject(obj) and obj:IsA("BasePart") then
-        obj.LocalTransparencyModifier = 0.85
+        obj.LocalTransparencyModifier = 0.8
         obj.CastShadow = false
         return
     end
 
-    -- Các mô hình / part khác: giữ hình dạng mô hình, chuyển về SmoothPlastic và tắt bóng
+    -- Các mô hình / part khác: tắt bóng đổ nhưng giữ màu sắc để Shader bắt màu
     if obj:IsA("BasePart") then
-        obj.Material = Enum.Material.SmoothPlastic
-        obj.Reflectance = 0
         obj.CastShadow = false
-    elseif obj:IsA("Decal") or obj:IsA("Texture") then
-        obj.Transparency = 0.65
     end
 end
 
-task.spawn(function()
-    local desc = Workspace:GetDescendants()
-    for i = 1, #desc do
-        pcall(applyFixLag80, desc[i])
-        if i % 300 == 0 then
-            task.wait()
+local function runFixLag80Pass()
+    pcall(function()
+        Lighting.GlobalShadows = false
+        settings().Rendering.QualityLevel = Enum.QualityLevel.Level03
+
+        local terrain = Workspace:FindFirstChildOfClass("Terrain")
+        if terrain then
+            terrain.WaterWaveSize = 0
+            terrain.WaterWaveSpeed = 0
+            terrain.WaterReflectance = 0.15
+            terrain.WaterTransparency = 0.25
         end
-    end
-end)
+    end)
+
+    task.spawn(function()
+        local desc = Workspace:GetDescendants()
+        for i = 1, #desc do
+            if not fixLag80Enabled then break end
+            pcall(applyFixLag80KeepColor, desc[i])
+            if i % 300 == 0 then
+                task.wait()
+            end
+        end
+    end)
+end
+
+runFixLag80Pass()
 
 Workspace.DescendantAdded:Connect(function(obj)
-    task.delay(0.1, function()
-        pcall(applyFixLag80, obj)
+    if not fixLag80Enabled then return end
+    task.delay(0.15, function()
+        pcall(applyFixLag80KeepColor, obj)
     end)
 end)
 
--- 3. LƯU ÁNH SÁNG GỐC & PRESET SHADER (CHIỀU NẮNG VÀNG NHẸ)
+-- 3. SHADER LÊN MÀU RÕ (CHIỀU NẮNG VÀNG NHẸ / HOÀNG HÔN ẤM / MẶC ĐỊNH)
 local originalLighting = {
     ClockTime = Lighting.ClockTime,
     Brightness = Lighting.Brightness,
@@ -198,6 +199,7 @@ local function clearCustomShaderNodes()
 end
 
 local function applyShaderPreset(presetName)
+    currentShaderPreset = presetName
     clearCustomShaderNodes()
 
     if presetName == "Default" then
@@ -229,89 +231,102 @@ local function applyShaderPreset(presetName)
 
     if presetName == "GoldenAfternoon" then
         pcall(function()
-            Lighting.ClockTime = 16.35
-            Lighting.Brightness = 1.65
-            Lighting.ExposureCompensation = 0.08
-            Lighting.Ambient = Color3.fromRGB(92, 74, 46)
-            Lighting.OutdoorAmbient = Color3.fromRGB(168, 136, 82)
-            Lighting.ColorShift_Top = Color3.fromRGB(255, 214, 130)
-            Lighting.ColorShift_Bottom = Color3.fromRGB(120, 96, 62)
-            Lighting.FogStart = 120
-            Lighting.FogEnd = 2600
-            Lighting.FogColor = Color3.fromRGB(246, 212, 152)
-            Lighting.EnvironmentDiffuseScale = 0.75
-            Lighting.EnvironmentSpecularScale = 0.65
+            Lighting.ClockTime = 16.4
+            Lighting.Brightness = 1.9
+            Lighting.ExposureCompensation = 0.14
+            Lighting.Ambient = Color3.fromRGB(115, 92, 54)
+            Lighting.OutdoorAmbient = Color3.fromRGB(205, 165, 96)
+            Lighting.ColorShift_Top = Color3.fromRGB(255, 220, 135)
+            Lighting.ColorShift_Bottom = Color3.fromRGB(145, 112, 68)
+            Lighting.FogStart = 160
+            Lighting.FogEnd = 3000
+            Lighting.FogColor = Color3.fromRGB(252, 218, 155)
+            Lighting.EnvironmentDiffuseScale = 0.85
+            Lighting.EnvironmentSpecularScale = 0.75
 
             local atmo = Instance.new("Atmosphere")
             atmo.Name = "KenjiShader_Atmo"
-            atmo.Density = 0.22
-            atmo.Offset = 0.12
-            atmo.Color = Color3.fromRGB(248, 214, 156)
-            atmo.Decay = Color3.fromRGB(165, 132, 86)
-            atmo.Glare = 0.25
-            atmo.Haze = 1.15
+            atmo.Density = 0.24
+            atmo.Offset = 0.14
+            atmo.Color = Color3.fromRGB(252, 218, 158)
+            atmo.Decay = Color3.fromRGB(185, 145, 88)
+            atmo.Glare = 0.32
+            atmo.Haze = 1.25
             atmo.Parent = Lighting
 
             local cc = Instance.new("ColorCorrectionEffect")
             cc.Name = "KenjiShader_Color"
-            cc.TintColor = Color3.fromRGB(255, 238, 198)
-            cc.Contrast = 0.06
-            cc.Saturation = 0.1
-            cc.Brightness = 0.02
+            cc.TintColor = Color3.fromRGB(255, 236, 188)
+            cc.Contrast = 0.12
+            cc.Saturation = 0.22
+            cc.Brightness = 0.04
             cc.Parent = Lighting
 
             local bloom = Instance.new("BloomEffect")
             bloom.Name = "KenjiShader_Bloom"
-            bloom.Intensity = 0.42
-            bloom.Size = 18
-            bloom.Threshold = 1.15
+            bloom.Intensity = 0.52
+            bloom.Size = 20
+            bloom.Threshold = 1.05
             bloom.Parent = Lighting
 
             local sunRays = Instance.new("SunRaysEffect")
             sunRays.Name = "KenjiShader_SunRays"
-            sunRays.Intensity = 0.14
-            sunRays.Spread = 0.65
+            sunRays.Intensity = 0.18
+            sunRays.Spread = 0.7
             sunRays.Parent = Lighting
         end)
     elseif presetName == "WarmSunset" then
         pcall(function()
             Lighting.ClockTime = 17.85
-            Lighting.Brightness = 1.35
-            Lighting.ExposureCompensation = 0.05
-            Lighting.Ambient = Color3.fromRGB(85, 58, 56)
-            Lighting.OutdoorAmbient = Color3.fromRGB(175, 112, 88)
-            Lighting.ColorShift_Top = Color3.fromRGB(255, 165, 115)
-            Lighting.ColorShift_Bottom = Color3.fromRGB(95, 68, 72)
-            Lighting.FogStart = 100
-            Lighting.FogEnd = 2200
-            Lighting.FogColor = Color3.fromRGB(238, 168, 128)
+            Lighting.Brightness = 1.55
+            Lighting.ExposureCompensation = 0.1
+            Lighting.Ambient = Color3.fromRGB(102, 68, 64)
+            Lighting.OutdoorAmbient = Color3.fromRGB(205, 128, 96)
+            Lighting.ColorShift_Top = Color3.fromRGB(255, 172, 118)
+            Lighting.ColorShift_Bottom = Color3.fromRGB(115, 78, 76)
+            Lighting.FogStart = 140
+            Lighting.FogEnd = 2500
+            Lighting.FogColor = Color3.fromRGB(245, 175, 130)
 
             local cc = Instance.new("ColorCorrectionEffect")
             cc.Name = "KenjiShader_Color"
-            cc.TintColor = Color3.fromRGB(255, 214, 185)
-            cc.Contrast = 0.1
-            cc.Saturation = 0.16
+            cc.TintColor = Color3.fromRGB(255, 212, 180)
+            cc.Contrast = 0.14
+            cc.Saturation = 0.24
             cc.Parent = Lighting
 
             local bloom = Instance.new("BloomEffect")
             bloom.Name = "KenjiShader_Bloom"
-            bloom.Intensity = 0.55
+            bloom.Intensity = 0.62
             bloom.Size = 22
-            bloom.Threshold = 1.05
+            bloom.Threshold = 1.0
             bloom.Parent = Lighting
         end)
     end
 end
 
--- 4. UI FPS/PING NỔI + TAB SHADER
+-- Giữ màu Shader ổn định khi game có script map tự đổi Lighting
+task.spawn(function()
+    while task.wait(5) do
+        if currentShaderPreset ~= "Default" then
+            pcall(function()
+                if not Lighting:FindFirstChild("KenjiShader_Color") then
+                    applyShaderPreset(currentShaderPreset)
+                end
+            end)
+        end
+    end
+end)
+
+-- 4. GIAO DIỆN MENU MỚI
 pcall(function()
-    if CoreGui:FindFirstChild("KenjiShaderOverlay") then
-        CoreGui.KenjiShaderOverlay:Destroy()
+    if CoreGui:FindFirstChild("KenjiNewMenu") then
+        CoreGui.KenjiNewMenu:Destroy()
     end
 end)
 
 local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "KenjiShaderOverlay"
+ScreenGui.Name = "KenjiNewMenu"
 ScreenGui.ResetOnSpawn = false
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
@@ -322,115 +337,233 @@ if not parentOk or not ScreenGui.Parent then
     ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
 end
 
-local Pill = Instance.new("Frame")
-Pill.Size = UDim2.new(0, 240, 0, 32)
-Pill.Position = UDim2.new(0.5, -120, 0, 8)
-Pill.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
-Pill.BackgroundTransparency = 0.12
-Pill.BorderSizePixel = 0
-Pill.Active = true
-Pill.Draggable = true
-Pill.Parent = ScreenGui
+local function makeDraggable(frame, handle)
+    local dragging = false
+    local dragInput, dragStart, startPos
 
-local PillCorner = Instance.new("UICorner")
-PillCorner.CornerRadius = UDim.new(1, 0)
-PillCorner.Parent = Pill
-
-local PillStroke = Instance.new("UIStroke")
-PillStroke.Color = Color3.fromRGB(255, 204, 0)
-PillStroke.Thickness = 1.2
-PillStroke.Transparency = 0.3
-PillStroke.Parent = Pill
-
-local InfoLabel = Instance.new("TextLabel")
-InfoLabel.Size = UDim2.new(0.68, -6, 1, 0)
-InfoLabel.Position = UDim2.new(0, 10, 0, 0)
-InfoLabel.BackgroundTransparency = 1
-InfoLabel.Font = Enum.Font.GothamBold
-InfoLabel.TextSize = 11
-InfoLabel.TextXAlignment = Enum.TextXAlignment.Left
-InfoLabel.TextColor3 = Color3.fromRGB(255, 230, 80)
-InfoLabel.Text = "FPS: -- | PING: -- ms"
-InfoLabel.Parent = Pill
-
-local ShaderTabBtn = Instance.new("TextButton")
-ShaderTabBtn.Size = UDim2.new(0.3, -4, 0.72, 0)
-ShaderTabBtn.Position = UDim2.new(0.69, 0, 0.14, 0)
-ShaderTabBtn.BackgroundColor3 = Color3.fromRGB(255, 195, 55)
-ShaderTabBtn.TextColor3 = Color3.fromRGB(20, 20, 24)
-ShaderTabBtn.Font = Enum.Font.GothamBold
-ShaderTabBtn.TextSize = 11
-ShaderTabBtn.Text = "Shader"
-ShaderTabBtn.Parent = Pill
-
-local BtnCorner = Instance.new("UICorner")
-BtnCorner.CornerRadius = UDim.new(1, 0)
-BtnCorner.Parent = ShaderTabBtn
-
-local ShaderPanel = Instance.new("Frame")
-ShaderPanel.Size = UDim2.new(0, 230, 0, 152)
-ShaderPanel.Position = UDim2.new(0.5, -115, 0, 46)
-ShaderPanel.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
-ShaderPanel.BackgroundTransparency = 0.08
-ShaderPanel.BorderSizePixel = 0
-ShaderPanel.Visible = false
-ShaderPanel.Active = true
-ShaderPanel.Draggable = true
-ShaderPanel.Parent = ScreenGui
-
-local PanelCorner = Instance.new("UICorner")
-PanelCorner.CornerRadius = UDim.new(0, 12)
-PanelCorner.Parent = ShaderPanel
-
-local PanelStroke = Instance.new("UIStroke")
-PanelStroke.Color = Color3.fromRGB(255, 204, 0)
-PanelStroke.Thickness = 1.2
-PanelStroke.Transparency = 0.35
-PanelStroke.Parent = ShaderPanel
-
-local TitleLabel = Instance.new("TextLabel")
-TitleLabel.Size = UDim2.new(1, -16, 0, 28)
-TitleLabel.Position = UDim2.new(0, 8, 0, 4)
-TitleLabel.BackgroundTransparency = 1
-TitleLabel.Font = Enum.Font.GothamBold
-TitleLabel.TextSize = 13
-TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
-TitleLabel.TextColor3 = Color3.fromRGB(255, 225, 110)
-TitleLabel.Text = "TAB SHADER"
-TitleLabel.Parent = ShaderPanel
-
-local function createPresetButton(text, yPos, presetKey)
-    local btn = Instance.new("TextButton")
-    btn.Size = UDim2.new(1, -16, 0, 30)
-    btn.Position = UDim2.new(0, 8, 0, yPos)
-    btn.BackgroundColor3 = Color3.fromRGB(34, 34, 42)
-    btn.TextColor3 = Color3.fromRGB(245, 245, 245)
-    btn.Font = Enum.Font.GothamSemibold
-    btn.TextSize = 12
-    btn.Text = text
-    btn.Parent = ShaderPanel
-
-    local c = Instance.new("UICorner")
-    c.CornerRadius = UDim.new(0, 8)
-    c.Parent = btn
-
-    btn.MouseButton1Click:Connect(function()
-        applyShaderPreset(presetKey)
-        TitleLabel.Text = "TAB SHADER • " .. text
+    handle.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragStart = input.Position
+            startPos = frame.Position
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragging = false
+                end
+            end)
+        end
     end)
-    return btn
+
+    handle.InputChanged:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch then
+            dragInput = input
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and input == dragInput then
+            local delta = input.Position - dragStart
+            frame.Position = UDim2.new(
+                startPos.X.Scale,
+                startPos.X.Offset + delta.X,
+                startPos.Y.Scale,
+                startPos.Y.Offset + delta.Y
+            )
+        end
+    end)
 end
 
-createPresetButton("Chiều Nắng Vàng Nhẹ", 36, "GoldenAfternoon")
-createPresetButton("Hoàng Hôn Ấm", 72, "WarmSunset")
-createPresetButton("Mặc Định Game", 108, "Default")
+local MainMenu = Instance.new("Frame")
+MainMenu.Name = "MainMenu"
+MainMenu.Size = UDim2.new(0, 260, 0, 210)
+MainMenu.Position = UDim2.new(0.5, -130, 0, 14)
+MainMenu.BackgroundColor3 = Color3.fromRGB(16, 16, 20)
+MainMenu.BackgroundTransparency = 0.06
+MainMenu.BorderSizePixel = 0
+MainMenu.Parent = ScreenGui
 
-ShaderTabBtn.MouseButton1Click:Connect(function()
-    ShaderPanel.Visible = not ShaderPanel.Visible
+local MainCorner = Instance.new("UICorner")
+MainCorner.CornerRadius = UDim.new(0, 14)
+MainCorner.Parent = MainMenu
+
+local MainStroke = Instance.new("UIStroke")
+MainStroke.Color = Color3.fromRGB(255, 204, 0)
+MainStroke.Thickness = 1.4
+MainStroke.Transparency = 0.25
+MainStroke.Parent = MainMenu
+
+local TopBar = Instance.new("Frame")
+TopBar.Size = UDim2.new(1, 0, 0, 36)
+TopBar.BackgroundColor3 = Color3.fromRGB(24, 24, 30)
+TopBar.BorderSizePixel = 0
+TopBar.Parent = MainMenu
+
+local TopCorner = Instance.new("UICorner")
+TopCorner.CornerRadius = UDim.new(0, 14)
+TopCorner.Parent = TopBar
+
+local TitleLbl = Instance.new("TextLabel")
+TitleLbl.Size = UDim2.new(1, -76, 1, 0)
+TitleLbl.Position = UDim2.new(0, 12, 0, 0)
+TitleLbl.BackgroundTransparency = 1
+TitleLbl.Font = Enum.Font.GothamBold
+TitleLbl.TextSize = 12
+TitleLbl.TextXAlignment = Enum.TextXAlignment.Left
+TitleLbl.TextColor3 = Color3.fromRGB(255, 224, 90)
+TitleLbl.Text = "KENJI • FPS: -- | PING: -- ms"
+TitleLbl.Parent = TopBar
+
+local TabSwitchBtn = Instance.new("TextButton")
+TabSwitchBtn.Size = UDim2.new(0, 44, 0, 24)
+TabSwitchBtn.Position = UDim2.new(1, -74, 0.5, -12)
+TabSwitchBtn.BackgroundColor3 = Color3.fromRGB(255, 195, 50)
+TabSwitchBtn.TextColor3 = Color3.fromRGB(18, 18, 22)
+TabSwitchBtn.Font = Enum.Font.GothamBold
+TabSwitchBtn.TextSize = 10
+TabSwitchBtn.Text = "Shader"
+TabSwitchBtn.Parent = TopBar
+
+local TabSwitchCorner = Instance.new("UICorner")
+TabSwitchCorner.CornerRadius = UDim.new(0, 8)
+TabSwitchCorner.Parent = TabSwitchBtn
+
+local CollapseBtn = Instance.new("TextButton")
+CollapseBtn.Size = UDim2.new(0, 24, 0, 24)
+CollapseBtn.Position = UDim2.new(1, -26, 0.5, -12)
+CollapseBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 50)
+CollapseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+CollapseBtn.Font = Enum.Font.GothamBold
+CollapseBtn.TextSize = 13
+CollapseBtn.Text = "-"
+CollapseBtn.Parent = TopBar
+
+local CollapseCorner = Instance.new("UICorner")
+CollapseCorner.CornerRadius = UDim.new(0, 8)
+CollapseCorner.Parent = CollapseBtn
+
+makeDraggable(MainMenu, TopBar)
+
+local MainTabFrame = Instance.new("Frame")
+MainTabFrame.Size = UDim2.new(1, -16, 1, -46)
+MainTabFrame.Position = UDim2.new(0, 8, 0, 42)
+MainTabFrame.BackgroundTransparency = 1
+MainTabFrame.Visible = true
+MainTabFrame.Parent = MainMenu
+
+local FixLagBtn = Instance.new("TextButton")
+FixLagBtn.Size = UDim2.new(1, 0, 0, 34)
+FixLagBtn.Position = UDim2.new(0, 0, 0, 4)
+FixLagBtn.BackgroundColor3 = Color3.fromRGB(36, 92, 54)
+FixLagBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+FixLagBtn.Font = Enum.Font.GothamBold
+FixLagBtn.TextSize = 11
+FixLagBtn.Text = "Fix Lag 80% (Giữ Màu & Mô Hình): BẬT"
+FixLagBtn.Parent = MainTabFrame
+
+local FixLagCorner = Instance.new("UICorner")
+FixLagCorner.CornerRadius = UDim.new(0, 9)
+FixLagCorner.Parent = FixLagBtn
+
+FixLagBtn.MouseButton1Click:Connect(function()
+    fixLag80Enabled = not fixLag80Enabled
+    if fixLag80Enabled then
+        FixLagBtn.BackgroundColor3 = Color3.fromRGB(36, 92, 54)
+        FixLagBtn.Text = "Fix Lag 80% (Giữ Màu & Mô Hình): BẬT"
+        runFixLag80Pass()
+    else
+        FixLagBtn.BackgroundColor3 = Color3.fromRGB(65, 42, 42)
+        FixLagBtn.Text = "Fix Lag 80% (Giữ Màu & Mô Hình): TẮT"
+    end
+end)
+
+local StatusInfo = Instance.new("TextLabel")
+StatusInfo.Size = UDim2.new(1, 0, 0, 110)
+StatusInfo.Position = UDim2.new(0, 0, 0, 44)
+StatusInfo.BackgroundColor3 = Color3.fromRGB(24, 24, 30)
+StatusInfo.TextColor3 = Color3.fromRGB(215, 215, 225)
+StatusInfo.Font = Enum.Font.GothamSemibold
+StatusInfo.TextSize = 11
+StatusInfo.TextWrapped = true
+StatusInfo.TextXAlignment = Enum.TextXAlignment.Left
+StatusInfo.TextYAlignment = Enum.TextYAlignment.Top
+StatusInfo.Text = "  • 120 FPS: Đã kích hoạt\n  • Anti-AFK: Đang chạy ngầm\n  • Auto-Rejoin: Sẵn sàng khi mất kết nối\n  • Dọn RAM: Tự động mỗi 60 giây\n  • Shader hiện tại: Chiều Nắng Vàng Nhẹ"
+StatusInfo.Parent = MainTabFrame
+
+local StatusCorner = Instance.new("UICorner")
+StatusCorner.CornerRadius = UDim.new(0, 9)
+StatusCorner.Parent = StatusInfo
+
+local ShaderTabFrame = Instance.new("Frame")
+ShaderTabFrame.Size = UDim2.new(1, -16, 1, -46)
+ShaderTabFrame.Position = UDim2.new(0, 8, 0, 42)
+ShaderTabFrame.BackgroundTransparency = 1
+ShaderTabFrame.Visible = false
+ShaderTabFrame.Parent = MainMenu
+
+local ShaderHeader = Instance.new("TextLabel")
+ShaderHeader.Size = UDim2.new(1, 0, 0, 24)
+ShaderHeader.Position = UDim2.new(0, 0, 0, 2)
+ShaderHeader.BackgroundTransparency = 1
+ShaderHeader.Font = Enum.Font.GothamBold
+ShaderHeader.TextSize = 12
+ShaderHeader.TextXAlignment = Enum.TextXAlignment.Left
+ShaderHeader.TextColor3 = Color3.fromRGB(255, 225, 110)
+ShaderHeader.Text = "Chọn Shader Môi Trường:"
+ShaderHeader.Parent = ShaderTabFrame
+
+local function makeShaderBtn(label, yOffset, presetKey)
+    local b = Instance.new("TextButton")
+    b.Size = UDim2.new(1, 0, 0, 34)
+    b.Position = UDim2.new(0, 0, 0, yOffset)
+    b.BackgroundColor3 = Color3.fromRGB(34, 34, 42)
+    b.TextColor3 = Color3.fromRGB(245, 245, 245)
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 12
+    b.Text = label
+    b.Parent = ShaderTabFrame
+
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, 9)
+    c.Parent = b
+
+    b.MouseButton1Click:Connect(function()
+        applyShaderPreset(presetKey)
+        ShaderHeader.Text = "Shader đang dùng: " .. label
+        StatusInfo.Text = "  • 120 FPS: Đã kích hoạt\n  • Anti-AFK: Đang chạy ngầm\n  • Auto-Rejoin: Sẵn sàng khi mất kết nối\n  • Dọn RAM: Tự động mỗi 60 giây\n  • Shader hiện tại: " .. label
+    end)
+    return b
+end
+
+makeShaderBtn("Chiều Nắng Vàng Nhẹ", 30, "GoldenAfternoon")
+makeShaderBtn("Hoàng Hôn Ấm", 70, "WarmSunset")
+makeShaderBtn("Mặc Định Game", 110, "Default")
+
+local showingShaderTab = false
+TabSwitchBtn.MouseButton1Click:Connect(function()
+    showingShaderTab = not showingShaderTab
+    MainTabFrame.Visible = not showingShaderTab
+    ShaderTabFrame.Visible = showingShaderTab
+    TabSwitchBtn.Text = showingShaderTab and "Menu" or "Shader"
+end)
+
+local collapsed = false
+CollapseBtn.MouseButton1Click:Connect(function()
+    collapsed = not collapsed
+    if collapsed then
+        MainTabFrame.Visible = false
+        ShaderTabFrame.Visible = false
+        MainMenu.Size = UDim2.new(0, 260, 0, 36)
+        CollapseBtn.Text = "+"
+    else
+        MainMenu.Size = UDim2.new(0, 260, 0, 210)
+        MainTabFrame.Visible = not showingShaderTab
+        ShaderTabFrame.Visible = showingShaderTab
+        CollapseBtn.Text = "-"
+    end
 end)
 
 applyShaderPreset("GoldenAfternoon")
-TitleLabel.Text = "TAB SHADER • Chiều Nắng Vàng Nhẹ"
+ShaderHeader.Text = "Shader đang dùng: Chiều Nắng Vàng Nhẹ"
 
 local frameCount = 0
 local lastTime = tick()
@@ -444,7 +577,7 @@ RunService.RenderStepped:Connect(function()
         pcall(function()
             ping = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue())
         end)
-        InfoLabel.Text = string.format("FPS: %d | PING: %d ms", fps, ping)
+        TitleLbl.Text = string.format("KENJI • FPS: %d | PING: %d ms", fps, ping)
         frameCount = 0
         lastTime = now
     end
@@ -491,4 +624,4 @@ task.spawn(function()
     end
 end)
 
-print("Đã kích hoạt Fix Lag 80% + Giữ Nhân Vật & Mô Hình + Tab Shader!")
+print("Đã bật Menu mới: Fix Lag 80% Giữ Màu + Shader Chiều Nắng Vàng Nhẹ!")
