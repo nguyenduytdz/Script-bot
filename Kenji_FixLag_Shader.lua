@@ -1,4 +1,4 @@
--- KENJI LIQUID GLASS • RAINBOW • ROTARY FIX LAG 10%-90% + TABS (HOME / SERVER / HUB)
+-- KENJI LIQUID GLASS • RAINBOW • ROTARY FIX LAG 10%-90% + TABS (HOME / SERVER / HUB) + TERMUX LINK
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Stats = game:GetService("Stats")
@@ -7,6 +7,8 @@ local VirtualUser = game:GetService("VirtualUser")
 local UserInputService = game:GetService("UserInputService")
 local SoundService = game:GetService("SoundService")
 local TeleportService = game:GetService("TeleportService")
+local LocalizationService = game:GetService("LocalizationService")
+local HttpService = game:GetService("HttpService")
 
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
@@ -18,8 +20,14 @@ end
 
 local APPLY_DELAY = 2.0 -- Đợi 2 giây sau khi xoay tới số mới áp dụng đồ họa
 local HUB_PLACE_ID = 134649509355224
+local HUB_UNIVERSE_ID = 10776692342
 local HUB_SCRIPT_NAME = "Snipe For Animals Hub"
 local HUB_RAW_URL = "https://scriptblox.com/raw/Snipe-For-Animals-ADONISHUB-or-Auto-Train-Instant-Snipe-239184"
+
+-- Cấu hình liên kết Termux
+local TERMUX_ENDPOINT = "http://127.0.0.1:8765/heartbeat"
+local KICK_TEXT = "bạn đã bị kick khỏi sever script này vui lòng vào lại"
+local TERMUX_POLL_INTERVAL = 3
 
 -- Âm thanh click & tick khi xoay
 local function playSound(id, volume, pitch)
@@ -82,6 +90,7 @@ local savedState = {
 local workspaceConn = nil
 local applyToken = 0
 local pendingApplyAt = nil
+local scriptActive = true
 
 local function isCharacterPart(obj)
 	for _, plr in ipairs(Players:GetPlayers()) do
@@ -964,7 +973,7 @@ addTextContrast(ServerStatusLabel, 0.15)
 local function getServerRegionText()
 	local region = "N/A"
 	pcall(function()
-		local r = game:GetService("LocalizationService"):GetCountryRegionForPlayerAsync(LocalPlayer)
+		local r = LocalizationService:GetCountryRegionForPlayerAsync(LocalPlayer)
 		if r and r ~= "" then
 			region = r
 		end
@@ -1045,7 +1054,6 @@ HubHeaderLabel.TextXAlignment = Enum.TextXAlignment.Left
 HubHeaderLabel.Parent = HubHeaderCard
 addTextContrast(HubHeaderLabel, 0.15)
 
--- Hàng script: [Ô vuông Avatar Game] [Tên script tự đặt] [Nút Execute]
 local ScriptRowCard = createGlassCard(HubTabFrame, UDim2.new(1, 0, 0, 52), UDim2.new(0, 0, 0, 28), 11)
 
 local GameThumbBox = Instance.new("ImageLabel")
@@ -1058,7 +1066,7 @@ GameThumbBox.ScaleType = Enum.ScaleType.Crop
 GameThumbBox.Parent = ScriptRowCard
 
 local ThumbCorner = Instance.new("UICorner")
-ThumbCorner.CornerRadius = UDim.new(0, 8) -- Ô vuông bo nhẹ góc
+ThumbCorner.CornerRadius = UDim.new(0, 8)
 ThumbCorner.Parent = GameThumbBox
 
 local ThumbStroke = Instance.new("UIStroke")
@@ -1066,12 +1074,26 @@ ThumbStroke.Color = Color3.fromRGB(255, 215, 70)
 ThumbStroke.Thickness = 1.4
 ThumbStroke.Parent = GameThumbBox
 
--- Tải ảnh game từ PlaceId 134649509355224
 task.spawn(function()
-	pcall(function()
-		local assetUrl = "rbxthumb://type=GameThumbnail&id=" .. tostring(HUB_PLACE_ID) .. "&w=150&h=150"
-		GameThumbBox.Image = assetUrl
-	end)
+	local candidates = {
+		"rbxthumb://type=GameThumbnail&id=" .. tostring(HUB_PLACE_ID) .. "&w=150&h=150",
+		"rbxthumb://type=GameIcon&id=" .. tostring(HUB_PLACE_ID) .. "&w=150&h=150",
+		"rbxthumb://type=GameThumbnail&id=" .. tostring(HUB_UNIVERSE_ID) .. "&w=150&h=150",
+		"rbxthumb://type=GameIcon&id=" .. tostring(HUB_UNIVERSE_ID) .. "&w=150&h=150",
+		"rbxthumb://type=Asset&id=" .. tostring(HUB_PLACE_ID) .. "&w=150&h=150"
+	}
+
+	for _, url in ipairs(candidates) do
+		local ok = pcall(function()
+			GameThumbBox.Image = url
+		end)
+		if ok then
+			task.wait(0.35)
+			if GameThumbBox.IsLoaded then
+				break
+			end
+		end
+	end
 end)
 
 local ExecuteBtn = Instance.new("TextButton")
@@ -1199,6 +1221,19 @@ HubTabBtn.MouseButton1Click:Connect(function()
 	switchTab("HUB")
 end)
 
+local function cleanupScript()
+	scriptActive = false
+	applyToken += 1
+	pendingApplyAt = nil
+	if workspaceConn then
+		workspaceConn:Disconnect()
+		workspaceConn = nil
+	end
+	if ScreenGui and ScreenGui.Parent then
+		ScreenGui:Destroy()
+	end
+end
+
 -- Thu gọn / Đóng UI
 MinBtn.MouseButton1Click:Connect(function()
 	playClickSound()
@@ -1211,13 +1246,94 @@ end)
 
 CloseBtn.MouseButton1Click:Connect(function()
 	playClickSound()
-	applyToken += 1
-	pendingApplyAt = nil
-	if workspaceConn then
-		workspaceConn:Disconnect()
-		workspaceConn = nil
+	cleanupScript()
+end)
+
+-- ================= LIÊN KẾT TERMUX (DEVICE / START TIME / REGION / NAME / KICK) =================
+local function detectDeviceType()
+	local isTouch = UserInputService.TouchEnabled
+	local isKeyboard = UserInputService.KeyboardEnabled
+	local isMouse = UserInputService.MouseEnabled
+
+	if isTouch and not (isKeyboard and isMouse) then
+		return "Android"
+	elseif isKeyboard and isMouse then
+		return "PC"
+	elseif isTouch then
+		return "Android"
+	else
+		return "PC"
 	end
-	ScreenGui:Destroy()
+end
+
+local function getHttpRequestFunc()
+	if syn and syn.request then
+		return syn.request
+	elseif http and http.request then
+		return http.request
+	elseif request then
+		return request
+	elseif http_request then
+		return http_request
+	end
+	return nil
+end
+
+local termuxStartUnix = os.time()
+local termuxStartFormatted = os.date("%Y-%m-%d %H:%M:%S", termuxStartUnix)
+local termuxDevice = detectDeviceType()
+
+task.spawn(function()
+	local reqFunc = getHttpRequestFunc()
+	while scriptActive and LocalPlayer and LocalPlayer.Parent do
+		local payload = {
+			userId = LocalPlayer.UserId,
+			username = LocalPlayer.Name,
+			displayName = LocalPlayer.DisplayName,
+			device = termuxDevice,
+			startTime = termuxStartFormatted,
+			startUnix = termuxStartUnix,
+			region = cachedRegion
+		}
+
+		local encoded = HttpService:JSONEncode(payload)
+		local responseBody = nil
+
+		if reqFunc then
+			pcall(function()
+				local res = reqFunc({
+					Url = TERMUX_ENDPOINT,
+					Method = "POST",
+					Headers = {
+						["Content-Type"] = "application/json"
+					},
+					Body = encoded
+				})
+				if res and res.Body then
+					responseBody = res.Body
+				end
+			end)
+		else
+			pcall(function()
+				responseBody = game:HttpPost(TERMUX_ENDPOINT, encoded, "application/json")
+			end)
+		end
+
+		if responseBody and responseBody ~= "" then
+			local decoded = nil
+			pcall(function()
+				decoded = HttpService:JSONDecode(responseBody)
+			end)
+			if type(decoded) == "table" and decoded.kick == true then
+				local msg = (type(decoded.message) == "string" and decoded.message ~= "") and decoded.message or KICK_TEXT
+				cleanupScript()
+				LocalPlayer:Kick(msg)
+				break
+			end
+		end
+
+		task.wait(TERMUX_POLL_INTERVAL)
+	end
 end)
 
 applyFPSCap(Config.TargetFPS)
@@ -1229,7 +1345,15 @@ local frameCount = 0
 local lastTick = os.clock()
 local rainbowRot = 0
 
-RunService.RenderStepped:Connect(function(dt)
+local renderConn
+renderConn = RunService.RenderStepped:Connect(function(dt)
+	if not scriptActive then
+		if renderConn then
+			renderConn:Disconnect()
+		end
+		return
+	end
+
 	local now = os.clock()
 
 	if pendingApplyAt and Config.FixLagEnabled then
