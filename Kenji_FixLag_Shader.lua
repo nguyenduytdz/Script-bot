@@ -1,4 +1,4 @@
--- KENJI LIQUID GLASS • RAINBOW • ROTARY FIX LAG 10%-90% + TABS (BẢN GỌN CHO DPI THẤP)
+-- KENJI LIQUID GLASS • RAINBOW • ROTARY FIX LAG 10%-90% + TABS (HOME / SERVER / HUB)
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Stats = game:GetService("Stats")
@@ -17,6 +17,9 @@ if PlayerGui:FindFirstChild("KenjiPerfUI") then
 end
 
 local APPLY_DELAY = 2.0 -- Đợi 2 giây sau khi xoay tới số mới áp dụng đồ họa
+local HUB_PLACE_ID = 134649509355224
+local HUB_SCRIPT_NAME = "Snipe For Animals Hub"
+local HUB_RAW_URL = "https://scriptblox.com/raw/Snipe-For-Animals-ADONISHUB-or-Auto-Train-Instant-Snipe-239184"
 
 -- Âm thanh click & tick khi xoay
 local function playSound(id, volume, pitch)
@@ -57,7 +60,7 @@ local Config = {
 	FixLagEnabled = false,
 	LagPercent = 80, -- 10 -> 90
 	Minimized = false,
-	ActiveTab = "HOME" -- "HOME" hoặc "SERVER"
+	ActiveTab = "HOME" -- "HOME", "SERVER", "HUB"
 }
 
 local function applyFPSCap(fps)
@@ -475,13 +478,6 @@ Body.Position = UDim2.new(0, 6, 0, TOP_H + 4)
 Body.BackgroundTransparency = 1
 Body.Parent = MainFrame
 
--- ================= TAB 1: HOME =================
-local HomeTabFrame = Instance.new("Frame")
-HomeTabFrame.Size = UDim2.new(1, 0, 1, 0)
-HomeTabFrame.BackgroundTransparency = 1
-HomeTabFrame.Visible = true
-HomeTabFrame.Parent = Body
-
 local function createGlassCard(parent, size, pos, radius)
 	local card = Instance.new("Frame")
 	card.Size = size
@@ -504,7 +500,13 @@ local function createGlassCard(parent, size, pos, radius)
 	return card
 end
 
--- Thẻ Profile
+-- ================= TAB 1: HOME =================
+local HomeTabFrame = Instance.new("Frame")
+HomeTabFrame.Size = UDim2.new(1, 0, 1, 0)
+HomeTabFrame.BackgroundTransparency = 1
+HomeTabFrame.Visible = true
+HomeTabFrame.Parent = Body
+
 local ProfileCard = createGlassCard(HomeTabFrame, UDim2.new(1, 0, 0, 42), UDim2.new(0, 0, 0, 0), 11)
 
 local AvatarImg = Instance.new("ImageLabel")
@@ -557,9 +559,8 @@ RuntimeLabel.TextXAlignment = Enum.TextXAlignment.Left
 RuntimeLabel.Parent = ProfileCard
 addTextContrast(RuntimeLabel, 0.15)
 
--- Thẻ FPS & Ping
 local StatsRow = Instance.new("Frame")
-StatsRow.Size = UDim2.new(1, 0, 0, 26),
+StatsRow.Size = UDim2.new(1, 0, 0, 26)
 StatsRow.Position = UDim2.new(0, 0, 0, 46)
 StatsRow.BackgroundTransparency = 1
 StatsRow.Parent = HomeTabFrame
@@ -586,7 +587,6 @@ PingBox.Font = Enum.Font.GothamBold
 PingBox.Parent = PingCard
 addTextContrast(PingBox, 0.15)
 
--- Vòng xoay giảm đồ họa 10% - 90% có mũi tên & trễ 2s
 local DialCard = createGlassCard(HomeTabFrame, UDim2.new(1, 0, 0, 114), UDim2.new(0, 0, 0, 76), 12)
 
 local DialHeader = Instance.new("TextLabel")
@@ -832,7 +832,6 @@ end)
 
 updateDialVisuals(Config.LagPercent)
 
--- Nút chọn mức FPS
 local FpsCapBtn = Instance.new("TextButton")
 FpsCapBtn.Size = UDim2.new(1, 0, 0, 28)
 FpsCapBtn.Position = UDim2.new(0, 0, 0, 194)
@@ -851,7 +850,6 @@ FpsCapBtn.MouseButton1Click:Connect(function()
 	applyFPSCap(Config.TargetFPS)
 end)
 
--- Nút Anti-AFK
 local AntiAfkBtn = Instance.new("TextButton")
 AntiAfkBtn.Size = UDim2.new(1, 0, 0, 28)
 AntiAfkBtn.Position = UDim2.new(0, 0, 0, 226)
@@ -1027,7 +1025,109 @@ HopServerBtn.MouseButton1Click:Connect(function()
 	end)
 end)
 
--- ================= KHU TAB NẰM DƯỚI GÓC GIAO DIỆN =================
+-- ================= TAB 3: HUB (Ô VUÔNG AVATAR GAME + TÊN SCRIPT + EXECUTE) =================
+local HubTabFrame = Instance.new("Frame")
+HubTabFrame.Size = UDim2.new(1, 0, 1, 0)
+HubTabFrame.BackgroundTransparency = 1
+HubTabFrame.Visible = false
+HubTabFrame.Parent = Body
+
+local HubHeaderCard = createGlassCard(HubTabFrame, UDim2.new(1, 0, 0, 24), UDim2.new(0, 0, 0, 0), 9)
+local HubHeaderLabel = Instance.new("TextLabel")
+HubHeaderLabel.Size = UDim2.new(1, -10, 1, 0)
+HubHeaderLabel.Position = UDim2.new(0, 6, 0, 0)
+HubHeaderLabel.BackgroundTransparency = 1
+HubHeaderLabel.Text = "SCRIPT HUB • SNIPE FOR ANIMALS"
+HubHeaderLabel.TextColor3 = Color3.fromRGB(255, 222, 85)
+HubHeaderLabel.TextSize = 9.5
+HubHeaderLabel.Font = Enum.Font.GothamBold
+HubHeaderLabel.TextXAlignment = Enum.TextXAlignment.Left
+HubHeaderLabel.Parent = HubHeaderCard
+addTextContrast(HubHeaderLabel, 0.15)
+
+-- Hàng script: [Ô vuông Avatar Game] [Tên script tự đặt] [Nút Execute]
+local ScriptRowCard = createGlassCard(HubTabFrame, UDim2.new(1, 0, 0, 52), UDim2.new(0, 0, 0, 28), 11)
+
+local GameThumbBox = Instance.new("ImageLabel")
+GameThumbBox.Name = "GameThumbBox"
+GameThumbBox.Size = UDim2.new(0, 38, 0, 38)
+GameThumbBox.Position = UDim2.new(0, 6, 0.5, -19)
+GameThumbBox.BackgroundColor3 = Color3.fromRGB(22, 28, 44)
+GameThumbBox.BorderSizePixel = 0
+GameThumbBox.ScaleType = Enum.ScaleType.Crop
+GameThumbBox.Parent = ScriptRowCard
+
+local ThumbCorner = Instance.new("UICorner")
+ThumbCorner.CornerRadius = UDim.new(0, 8) -- Ô vuông bo nhẹ góc
+ThumbCorner.Parent = GameThumbBox
+
+local ThumbStroke = Instance.new("UIStroke")
+ThumbStroke.Color = Color3.fromRGB(255, 215, 70)
+ThumbStroke.Thickness = 1.4
+ThumbStroke.Parent = GameThumbBox
+
+-- Tải ảnh game từ PlaceId 134649509355224
+task.spawn(function()
+	pcall(function()
+		local assetUrl = "rbxthumb://type=GameThumbnail&id=" .. tostring(HUB_PLACE_ID) .. "&w=150&h=150"
+		GameThumbBox.Image = assetUrl
+	end)
+end)
+
+local ExecuteBtn = Instance.new("TextButton")
+ExecuteBtn.Name = "ExecuteBtn"
+ExecuteBtn.Size = UDim2.new(0, 58, 0, 32)
+ExecuteBtn.Position = UDim2.new(1, -64, 0.5, -16)
+ExecuteBtn.Text = "Execute"
+ExecuteBtn.TextSize = 9.5
+ExecuteBtn.Font = Enum.Font.GothamBold
+ExecuteBtn.Parent = ScriptRowCard
+applyGoldShimmerButton(ExecuteBtn, true, 8)
+
+local ScriptNameLabel = Instance.new("TextLabel")
+ScriptNameLabel.Name = "ScriptNameLabel"
+ScriptNameLabel.Size = UDim2.new(1, -114, 1, -6)
+ScriptNameLabel.Position = UDim2.new(0, 49, 0, 3)
+ScriptNameLabel.BackgroundTransparency = 1
+ScriptNameLabel.TextWrapped = true
+ScriptNameLabel.TextXAlignment = Enum.TextXAlignment.Left
+ScriptNameLabel.TextYAlignment = Enum.TextYAlignment.Center
+ScriptNameLabel.TextColor3 = Color3.fromRGB(255, 255, 255)
+ScriptNameLabel.TextSize = 9.5
+ScriptNameLabel.Font = Enum.Font.GothamBold
+ScriptNameLabel.Text = HUB_SCRIPT_NAME
+ScriptNameLabel.Parent = ScriptRowCard
+addTextContrast(ScriptNameLabel, 0.15)
+
+local HubStatusLabel = Instance.new("TextLabel")
+HubStatusLabel.Size = UDim2.new(1, 0, 0, 20)
+HubStatusLabel.Position = UDim2.new(0, 0, 0, 85)
+HubStatusLabel.BackgroundTransparency = 1
+HubStatusLabel.TextWrapped = true
+HubStatusLabel.TextXAlignment = Enum.TextXAlignment.Left
+HubStatusLabel.TextColor3 = Color3.fromRGB(120, 225, 255)
+HubStatusLabel.TextSize = 9
+HubStatusLabel.Font = Enum.Font.GothamBold
+HubStatusLabel.Text = "Trạng thái: Sẵn sàng Execute"
+HubStatusLabel.Parent = HubTabFrame
+addTextContrast(HubStatusLabel, 0.15)
+
+ExecuteBtn.MouseButton1Click:Connect(function()
+	playClickSound()
+	HubStatusLabel.Text = "Đang tải & chạy " .. HUB_SCRIPT_NAME .. "..."
+	task.spawn(function()
+		local ok, err = pcall(function()
+			loadstring(game:HttpGet(HUB_RAW_URL))()
+		end)
+		if ok then
+			HubStatusLabel.Text = "Đã chạy thành công!"
+		else
+			HubStatusLabel.Text = "Lỗi: " .. tostring(err)
+		end
+	end)
+end)
+
+-- ================= KHU TAB NẰM DƯỚI GÓC GIAO DIỆN (HOME / SERVER / HUB) =================
 local TabBar = Instance.new("Frame")
 TabBar.Name = "TabBar"
 TabBar.Size = UDim2.new(1, -12, 0, TAB_H)
@@ -1048,29 +1148,38 @@ TabBarStroke.Thickness = 1
 TabBarStroke.Parent = TabBar
 
 local HomeTabBtn = Instance.new("TextButton")
-HomeTabBtn.Size = UDim2.new(0.49, 0, 1, -4)
+HomeTabBtn.Size = UDim2.new(0.325, 0, 1, -4)
 HomeTabBtn.Position = UDim2.new(0, 2, 0, 2)
 HomeTabBtn.Text = "HOME"
-HomeTabBtn.TextSize = 9.5
+HomeTabBtn.TextSize = 9
 HomeTabBtn.Font = Enum.Font.GothamBold
 HomeTabBtn.Parent = TabBar
 
 local ServerTabBtn = Instance.new("TextButton")
-ServerTabBtn.Size = UDim2.new(0.49, 0, 1, -4)
-ServerTabBtn.Position = UDim2.new(0.51, -2, 0, 2)
+ServerTabBtn.Size = UDim2.new(0.325, 0, 1, -4)
+ServerTabBtn.Position = UDim2.new(0.3375, 0, 0, 2)
 ServerTabBtn.Text = "SERVER"
-ServerTabBtn.TextSize = 9.5
+ServerTabBtn.TextSize = 9
 ServerTabBtn.Font = Enum.Font.GothamBold
 ServerTabBtn.Parent = TabBar
 
+local HubTabBtn = Instance.new("TextButton")
+HubTabBtn.Size = UDim2.new(0.325, 0, 1, -4)
+HubTabBtn.Position = UDim2.new(0.675, -2, 0, 2)
+HubTabBtn.Text = "HUB"
+HubTabBtn.TextSize = 9
+HubTabBtn.Font = Enum.Font.GothamBold
+HubTabBtn.Parent = TabBar
+
 local function switchTab(tabName)
 	Config.ActiveTab = tabName
-	local isHome = (tabName == "HOME")
-	HomeTabFrame.Visible = isHome
-	ServerTabFrame.Visible = not isHome
+	HomeTabFrame.Visible = (tabName == "HOME")
+	ServerTabFrame.Visible = (tabName == "SERVER")
+	HubTabFrame.Visible = (tabName == "HUB")
 
-	applyGoldShimmerButton(HomeTabBtn, isHome, 8)
-	applyGoldShimmerButton(ServerTabBtn, not isHome, 8)
+	applyGoldShimmerButton(HomeTabBtn, tabName == "HOME", 8)
+	applyGoldShimmerButton(ServerTabBtn, tabName == "SERVER", 8)
+	applyGoldShimmerButton(HubTabBtn, tabName == "HUB", 8)
 end
 
 switchTab("HOME")
@@ -1083,6 +1192,11 @@ end)
 ServerTabBtn.MouseButton1Click:Connect(function()
 	playClickSound()
 	switchTab("SERVER")
+end)
+
+HubTabBtn.MouseButton1Click:Connect(function()
+	playClickSound()
+	switchTab("HUB")
 end)
 
 -- Thu gọn / Đóng UI
