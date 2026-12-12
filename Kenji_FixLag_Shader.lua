@@ -1,4 +1,4 @@
--- KENJI FPS / PING / FIX LAG 80% / ANTI-AFK (BẢN HOÀN CHỈNH)
+-- KENJI FPS / PING / FIX LAG 10%-90% / ANTI-AFK
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Stats = game:GetService("Stats")
@@ -14,14 +14,19 @@ if PlayerGui:FindFirstChild("KenjiPerfUI") then
 	PlayerGui.KenjiPerfUI:Destroy()
 end
 
--- Cấu hình mặc định (để 60 FPS tránh lỗi tụt 12 FPS trên một số executor)
+-- Cấu hình mức giảm lag 10% -> 90%
+local LagLevels = {10, 20, 30, 40, 50, 60, 70, 80, 90}
+local currentLagIndex = 8 -- Mặc định 80%
+
+-- Cấu hình FPS an toàn
 local FPSModes = {60, 90, 120, 0} -- 0 = Mặc định của game/máy
 local currentFPSIndex = 1
 
 local Config = {
 	TargetFPS = FPSModes[currentFPSIndex],
 	AntiAFK = true,
-	FixLag80 = false,
+	FixLagEnabled = false,
+	LagPercent = LagLevels[currentLagIndex],
 	Minimized = false
 }
 
@@ -38,82 +43,200 @@ local function applyFPSCap(fps)
 	end)
 end
 
--- Hàm Fix Lag ~80% (giảm nặng đồ họa, giữ nguyên map để chơi)
-local savedMaterials = {}
+-- Lưu trạng thái gốc để khôi phục khi tắt hoặc đổi mức %
+local savedState = {
+	Parts = {},
+	Decals = {},
+	Effects = {},
+	Lighting = nil,
+	Terrain = nil,
+	Quality = nil
+}
+
 local workspaceConn = nil
 
-local function optimizeObject(obj, enabled)
-	if obj:IsA("BasePart") then
-		if enabled then
-			if savedMaterials[obj] == nil then
-				savedMaterials[obj] = {
+local function isCharacterPart(obj)
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr.Character and obj:IsDescendantOf(plr.Character) then
+			return true
+		end
+	end
+	return false
+end
+
+local function restoreOptimizations()
+	for obj, data in pairs(savedState.Parts) do
+		if obj and obj.Parent then
+			pcall(function()
+				obj.Material = data.Material
+				obj.CastShadow = data.CastShadow
+			end)
+		end
+	end
+	table.clear(savedState.Parts)
+
+	for obj, trans in pairs(savedState.Decals) do
+		if obj and obj.Parent then
+			pcall(function()
+				obj.Transparency = trans
+			end)
+		end
+	end
+	table.clear(savedState.Decals)
+
+	for obj, enabled in pairs(savedState.Effects) do
+		if obj and obj.Parent then
+			pcall(function()
+				obj.Enabled = enabled
+			end)
+		end
+	end
+	table.clear(savedState.Effects)
+
+	if savedState.Lighting then
+		pcall(function()
+			Lighting.GlobalShadows = savedState.Lighting.GlobalShadows
+			Lighting.FogEnd = savedState.Lighting.FogEnd
+			for effect, wasEnabled in pairs(savedState.Lighting.Effects) do
+				if effect and effect.Parent then
+					effect.Enabled = wasEnabled
+				end
+			end
+		end)
+		savedState.Lighting = nil
+	end
+
+	local terrain = workspace:FindFirstChildOfClass("Terrain")
+	if terrain and savedState.Terrain then
+		pcall(function()
+			terrain.WaterWaveSize = savedState.Terrain.WaterWaveSize
+			terrain.WaterWaveSpeed = savedState.Terrain.WaterWaveSpeed
+			terrain.WaterReflectance = savedState.Terrain.WaterReflectance
+			terrain.WaterTransparency = savedState.Terrain.WaterTransparency
+			terrain.Decoration = savedState.Terrain.Decoration
+		end)
+		savedState.Terrain = nil
+	end
+end
+
+local function optimizeObjectByPercent(obj, pct)
+	if pct >= 40 and (obj:IsA("Decal") or obj:IsA("Texture")) then
+		if savedState.Decals[obj] == nil then
+			savedState.Decals[obj] = obj.Transparency
+		end
+		pcall(function()
+			obj.Transparency = 1
+		end)
+	elseif pct >= 50 and (
+		obj:IsA("ParticleEmitter")
+		or obj:IsA("Trail")
+		or obj:IsA("Beam")
+		or obj:IsA("Fire")
+		or obj:IsA("Smoke")
+		or obj:IsA("Sparkles")
+	) then
+		if savedState.Effects[obj] == nil then
+			savedState.Effects[obj] = obj.Enabled
+		end
+		pcall(function()
+			obj.Enabled = false
+		end)
+	elseif pct >= 70 and obj:IsA("BasePart") and not isCharacterPart(obj) then
+		local size = obj.Size
+		local volume = size.X * size.Y * size.Z
+		-- 70%-80% ưu tiên khối lớn để giảm tải mà giữ chi tiết nhỏ; 90% tối ưu mọi part
+		if pct >= 90 or volume >= 16 then
+			if savedState.Parts[obj] == nil then
+				savedState.Parts[obj] = {
 					Material = obj.Material,
 					CastShadow = obj.CastShadow
 				}
 			end
-			obj.Material = Enum.Material.SmoothPlastic
-			obj.CastShadow = false
-		elseif savedMaterials[obj] then
-			obj.Material = savedMaterials[obj].Material
-			obj.CastShadow = savedMaterials[obj].CastShadow
+			pcall(function()
+				if pct >= 80 then
+					obj.Material = Enum.Material.SmoothPlastic
+				end
+				obj.CastShadow = false
+			end)
 		end
-	elseif obj:IsA("Decal") or obj:IsA("Texture") then
-		pcall(function()
-			obj.Transparency = enabled and 1 or 0
-		end)
-	elseif obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") or obj:IsA("Fire") or obj:IsA("Smoke") or obj:IsA("Sparkles") then
-		pcall(function()
-			obj.Enabled = not enabled
-		end)
 	end
 end
 
-local function setFixLag80(enabled)
-	pcall(function()
-		if enabled then
-			settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
-		end
-	end)
-
-	pcall(function()
-		Lighting.GlobalShadows = not enabled
-		Lighting.FogEnd = enabled and 1e9 or 1000
-		for _, v in ipairs(Lighting:GetChildren()) do
-			if v:IsA("PostEffect") or v:IsA("Atmosphere") then
-				v.Enabled = not enabled
-			end
-		end
-	end)
-
-	local terrain = workspace:FindFirstChildOfClass("Terrain")
-	if terrain then
-		pcall(function()
-			terrain.WaterWaveSize = enabled and 0 or 0.15
-			terrain.WaterWaveSpeed = enabled and 0 or 10
-			terrain.WaterReflectance = enabled and 0 or 1
-			terrain.WaterTransparency = enabled and 1 or 0.3
-			terrain.Decoration = not enabled
-		end)
-	end
-
-	for _, obj in ipairs(workspace:GetDescendants()) do
-		optimizeObject(obj, enabled)
-	end
+local function applyFixLagPercent(enabled, pct)
+	restoreOptimizations()
 
 	if workspaceConn then
 		workspaceConn:Disconnect()
 		workspaceConn = nil
 	end
 
-	if enabled then
-		workspaceConn = workspace.DescendantAdded:Connect(function(obj)
-			if Config.FixLag80 then
-				optimizeObject(obj, true)
+	if not enabled then
+		return
+	end
+
+	-- Tầng 10%+: tắt đổ bóng & hậu kỳ/khí quyển nhẹ
+	pcall(function()
+		local effectStates = {}
+		for _, v in ipairs(Lighting:GetChildren()) do
+			if v:IsA("PostEffect") or v:IsA("Atmosphere") then
+				effectStates[v] = v.Enabled
+				if pct >= 20 then
+					v.Enabled = false
+				end
+			end
+		end
+		savedState.Lighting = {
+			GlobalShadows = Lighting.GlobalShadows,
+			FogEnd = Lighting.FogEnd,
+			Effects = effectStates
+		}
+		if pct >= 10 then
+			Lighting.GlobalShadows = false
+		end
+		if pct >= 60 then
+			Lighting.FogEnd = 1e9
+		end
+	end)
+
+	-- Tầng 30%+: giảm tải mặt nước Terrain
+	local terrain = workspace:FindFirstChildOfClass("Terrain")
+	if terrain and pct >= 30 then
+		pcall(function()
+			savedState.Terrain = {
+				WaterWaveSize = terrain.WaterWaveSize,
+				WaterWaveSpeed = terrain.WaterWaveSpeed,
+				WaterReflectance = terrain.WaterReflectance,
+				WaterTransparency = terrain.WaterTransparency,
+				Decoration = terrain.Decoration
+			}
+			terrain.WaterWaveSize = 0
+			terrain.WaterWaveSpeed = 0
+			terrain.WaterReflectance = 0
+			if pct >= 60 then
+				terrain.WaterTransparency = 1
+			end
+			if pct >= 70 then
+				terrain.Decoration = false
 			end
 		end)
-	else
-		table.clear(savedMaterials)
 	end
+
+	-- Tầng 70%+: hạ mức QualityLevel đồ họa
+	if pct >= 70 then
+		pcall(function()
+			settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
+		end)
+	end
+
+	for _, obj in ipairs(workspace:GetDescendants()) do
+		optimizeObjectByPercent(obj, pct)
+	end
+
+	workspaceConn = workspace.DescendantAdded:Connect(function(obj)
+		if Config.FixLagEnabled then
+			optimizeObjectByPercent(obj, Config.LagPercent)
+		end
+	end)
 end
 
 -- Anti-AFK chống văng game khi treo máy
@@ -135,8 +258,8 @@ ScreenGui.Parent = PlayerGui
 
 local MainFrame = Instance.new("Frame")
 MainFrame.Name = "MainFrame"
-MainFrame.Size = UDim2.new(0, 295, 0, 265)
-MainFrame.Position = UDim2.new(0.5, -147, 0.05, 0)
+MainFrame.Size = UDim2.new(0, 300, 0, 305)
+MainFrame.Position = UDim2.new(0.5, -150, 0.05, 0)
 MainFrame.BackgroundColor3 = Color3.fromRGB(16, 18, 24)
 MainFrame.BorderSizePixel = 0
 MainFrame.Active = true
@@ -166,7 +289,7 @@ local TitleLabel = Instance.new("TextLabel")
 TitleLabel.Size = UDim2.new(1, -70, 1, 0)
 TitleLabel.Position = UDim2.new(0, 12, 0, 0)
 TitleLabel.BackgroundTransparency = 1
-TitleLabel.Text = "KENJI BOOST • FIX LAG 80%"
+TitleLabel.Text = "KENJI BOOST • FIX LAG 10-90%"
 TitleLabel.TextColor3 = Color3.fromRGB(235, 240, 255)
 TitleLabel.TextSize = 13
 TitleLabel.Font = Enum.Font.GothamBold
@@ -362,7 +485,66 @@ FpsCapBtn.MouseButton1Click:Connect(function()
 	applyFPSCap(Config.TargetFPS)
 end)
 
--- Hàm tạo nút bật/tắt
+-- Hàng chọn % Giảm Lag (10% -> 90%) + Nút Bật/Tắt Fix Lag
+local LagRow = Instance.new("Frame")
+LagRow.Size = UDim2.new(1, 0, 0, 34)
+LagRow.Position = UDim2.new(0, 0, 0, 142)
+LagRow.BackgroundTransparency = 1
+LagRow.Parent = Body
+
+local LagPercentBtn = Instance.new("TextButton")
+LagPercentBtn.Size = UDim2.new(0.42, 0, 1, 0)
+LagPercentBtn.BackgroundColor3 = Color3.fromRGB(65, 52, 115)
+LagPercentBtn.BorderSizePixel = 0
+LagPercentBtn.Text = "Mức giảm: 80%"
+LagPercentBtn.TextColor3 = Color3.fromRGB(245, 248, 255)
+LagPercentBtn.TextSize = 12
+LagPercentBtn.Font = Enum.Font.GothamBold
+LagPercentBtn.Parent = LagRow
+
+local LagPercentCorner = Instance.new("UICorner")
+LagPercentCorner.CornerRadius = UDim.new(0, 8)
+LagPercentCorner.Parent = LagPercentBtn
+
+local FixLagToggleBtn = Instance.new("TextButton")
+FixLagToggleBtn.Size = UDim2.new(0.55, 0, 1, 0)
+FixLagToggleBtn.Position = UDim2.new(0.45, 0, 0, 0)
+FixLagToggleBtn.BackgroundColor3 = Color3.fromRGB(34, 39, 52)
+FixLagToggleBtn.BorderSizePixel = 0
+FixLagToggleBtn.Text = "Fix Lag: TẮT"
+FixLagToggleBtn.TextColor3 = Color3.fromRGB(245, 248, 255)
+FixLagToggleBtn.TextSize = 12
+FixLagToggleBtn.Font = Enum.Font.GothamBold
+FixLagToggleBtn.Parent = LagRow
+
+local FixLagToggleCorner = Instance.new("UICorner")
+FixLagToggleCorner.CornerRadius = UDim.new(0, 8)
+FixLagToggleCorner.Parent = FixLagToggleBtn
+
+local function refreshFixLagUI()
+	LagPercentBtn.Text = "Mức giảm: " .. tostring(Config.LagPercent) .. "%"
+	FixLagToggleBtn.Text = "Fix Lag (" .. tostring(Config.LagPercent) .. "%): " .. (Config.FixLagEnabled and "BẬT" or "TẮT")
+	FixLagToggleBtn.BackgroundColor3 = Config.FixLagEnabled and Color3.fromRGB(32, 115, 75) or Color3.fromRGB(34, 39, 52)
+end
+
+LagPercentBtn.MouseButton1Click:Connect(function()
+	currentLagIndex = (currentLagIndex % #LagLevels) + 1
+	Config.LagPercent = LagLevels[currentLagIndex]
+	refreshFixLagUI()
+	if Config.FixLagEnabled then
+		applyFixLagPercent(true, Config.LagPercent)
+	end
+end)
+
+FixLagToggleBtn.MouseButton1Click:Connect(function()
+	Config.FixLagEnabled = not Config.FixLagEnabled
+	refreshFixLagUI()
+	applyFixLagPercent(Config.FixLagEnabled, Config.LagPercent)
+end)
+
+refreshFixLagUI()
+
+-- Nút Anti-AFK
 local function createToggle(text, yPos, initialState, callback)
 	local btn = Instance.new("TextButton")
 	btn.Size = UDim2.new(1, 0, 0, 34)
@@ -393,11 +575,6 @@ local function createToggle(text, yPos, initialState, callback)
 	return btn
 end
 
-createToggle("Fix Lag 80% (Giảm đồ họa)", 142, Config.FixLag80, function(v)
-	Config.FixLag80 = v
-	setFixLag80(v)
-end)
-
 createToggle("Anti-AFK (Chống văng)", 182, Config.AntiAFK, function(v)
 	Config.AntiAFK = v
 end)
@@ -406,7 +583,7 @@ end)
 MinBtn.MouseButton1Click:Connect(function()
 	Config.Minimized = not Config.Minimized
 	Body.Visible = not Config.Minimized
-	MainFrame.Size = Config.Minimized and UDim2.new(0, 295, 0, 34) or UDim2.new(0, 295, 0, 265)
+	MainFrame.Size = Config.Minimized and UDim2.new(0, 300, 0, 34) or UDim2.new(0, 300, 0, 305)
 	MinBtn.Text = Config.Minimized and "+" or "-"
 end)
 
