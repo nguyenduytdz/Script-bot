@@ -1,10 +1,11 @@
--- KENJI FPS / PING / FIX LAG 10%-90% / ANTI-AFK
+-- KENJI LIQUID GLASS • RAINBOW • ROTARY FIX LAG 10%-90%
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local Stats = game:GetService("Stats")
 local Lighting = game:GetService("Lighting")
 local VirtualUser = game:GetService("VirtualUser")
 local UserInputService = game:GetService("UserInputService")
+local SoundService = game:GetService("SoundService")
 
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
@@ -14,11 +15,31 @@ if PlayerGui:FindFirstChild("KenjiPerfUI") then
 	PlayerGui.KenjiPerfUI:Destroy()
 end
 
--- Cấu hình mức giảm lag 10% -> 90%
-local LagLevels = {10, 20, 30, 40, 50, 60, 70, 80, 90}
-local currentLagIndex = 8 -- Mặc định 80%
+-- Âm thanh click & tick khi xoay
+local function playSound(id, volume, pitch)
+	pcall(function()
+		local snd = Instance.new("Sound")
+		snd.SoundId = id
+		snd.Volume = volume or 0.55
+		snd.PlaybackSpeed = pitch or 1
+		snd.Parent = SoundService
+		snd:Play()
+		snd.Ended:Connect(function()
+			snd:Destroy()
+		end)
+	end)
+end
 
--- Cấu hình FPS an toàn
+local function playClickSound()
+	playSound("rbxassetid://6895079853", 0.65, 1.05)
+end
+
+local function playTickSound(pct)
+	local pitch = 0.9 + ((pct or 10) / 100) * 0.45
+	playSound("rbxassetid://6895079853", 0.4, pitch)
+end
+
+-- Cấu hình FPS & Fix Lag
 local FPSModes = {60, 90, 120, 0} -- 0 = Mặc định của game/máy
 local currentFPSIndex = 1
 
@@ -26,19 +47,14 @@ local Config = {
 	TargetFPS = FPSModes[currentFPSIndex],
 	AntiAFK = true,
 	FixLagEnabled = false,
-	LagPercent = LagLevels[currentLagIndex],
+	LagPercent = 80, -- 10 -> 90
 	Minimized = false
 }
 
--- Hàm áp dụng mức FPS an toàn
 local function applyFPSCap(fps)
 	pcall(function()
 		if setfpscap then
-			if fps == 0 then
-				setfpscap(60)
-			else
-				setfpscap(fps)
-			end
+			setfpscap(fps == 0 and 60 or fps)
 		end
 	end)
 end
@@ -49,10 +65,8 @@ local savedState = {
 	Decals = {},
 	Effects = {},
 	Lighting = nil,
-	Terrain = nil,
-	Quality = nil
+	Terrain = nil
 }
-
 local workspaceConn = nil
 
 local function isCharacterPart(obj)
@@ -144,7 +158,6 @@ local function optimizeObjectByPercent(obj, pct)
 	elseif pct >= 70 and obj:IsA("BasePart") and not isCharacterPart(obj) then
 		local size = obj.Size
 		local volume = size.X * size.Y * size.Z
-		-- 70%-80% ưu tiên khối lớn để giảm tải mà giữ chi tiết nhỏ; 90% tối ưu mọi part
 		if pct >= 90 or volume >= 16 then
 			if savedState.Parts[obj] == nil then
 				savedState.Parts[obj] = {
@@ -174,7 +187,6 @@ local function applyFixLagPercent(enabled, pct)
 		return
 	end
 
-	-- Tầng 10%+: tắt đổ bóng & hậu kỳ/khí quyển nhẹ
 	pcall(function()
 		local effectStates = {}
 		for _, v in ipairs(Lighting:GetChildren()) do
@@ -198,7 +210,6 @@ local function applyFixLagPercent(enabled, pct)
 		end
 	end)
 
-	-- Tầng 30%+: giảm tải mặt nước Terrain
 	local terrain = workspace:FindFirstChildOfClass("Terrain")
 	if terrain and pct >= 30 then
 		pcall(function()
@@ -221,7 +232,6 @@ local function applyFixLagPercent(enabled, pct)
 		end)
 	end
 
-	-- Tầng 70%+: hạ mức QualityLevel đồ họa
 	if pct >= 70 then
 		pcall(function()
 			settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
@@ -239,7 +249,7 @@ local function applyFixLagPercent(enabled, pct)
 	end)
 end
 
--- Anti-AFK chống văng game khi treo máy
+-- Anti-AFK
 LocalPlayer.Idled:Connect(function()
 	if Config.AntiAFK then
 		pcall(function()
@@ -249,7 +259,7 @@ LocalPlayer.Idled:Connect(function()
 	end
 end)
 
--- Tạo UI
+-- ================= TẠO GIAO DIỆN LIQUID GLASS & RAINBOW =================
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "KenjiPerfUI"
 ScreenGui.ResetOnSpawn = false
@@ -258,73 +268,126 @@ ScreenGui.Parent = PlayerGui
 
 local MainFrame = Instance.new("Frame")
 MainFrame.Name = "MainFrame"
-MainFrame.Size = UDim2.new(0, 300, 0, 305)
-MainFrame.Position = UDim2.new(0.5, -150, 0.05, 0)
-MainFrame.BackgroundColor3 = Color3.fromRGB(16, 18, 24)
+MainFrame.Size = UDim2.new(0, 315, 0, 385)
+MainFrame.Position = UDim2.new(0.5, -157, 0.05, 0)
+MainFrame.BackgroundColor3 = Color3.fromRGB(18, 22, 34)
+MainFrame.BackgroundTransparency = 0.16 -- Kính lỏng trong mờ
 MainFrame.BorderSizePixel = 0
 MainFrame.Active = true
 MainFrame.Parent = ScreenGui
 
 local MainCorner = Instance.new("UICorner")
-MainCorner.CornerRadius = UDim.new(0, 14)
+MainCorner.CornerRadius = UDim.new(0, 20)
 MainCorner.Parent = MainFrame
 
+-- Lớp phủ kính lỏng (Liquid Glass Gradient + Viền sáng trong)
+local GlassGrad = Instance.new("UIGradient")
+GlassGrad.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+	ColorSequenceKeypoint.new(0.45, Color3.fromRGB(170, 210, 255)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(115, 145, 210))
+})
+GlassGrad.Transparency = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 0.72),
+	NumberSequenceKeypoint.new(0.5, 0.88),
+	NumberSequenceKeypoint.new(1, 0.78)
+})
+GlassGrad.Rotation = 135
+GlassGrad.Parent = MainFrame
+
+-- Viền Rainbow chuyển động liên tục
 local MainStroke = Instance.new("UIStroke")
-MainStroke.Color = Color3.fromRGB(48, 54, 72)
-MainStroke.Thickness = 1
+MainStroke.Color = Color3.fromRGB(255, 255, 255)
+MainStroke.Thickness = 2.2
+MainStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 MainStroke.Parent = MainFrame
 
--- Thanh tiêu đề (kéo thả)
+local RainbowGrad = Instance.new("UIGradient")
+RainbowGrad.Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 70, 110)),
+	ColorSequenceKeypoint.new(0.20, Color3.fromRGB(255, 215, 65)),
+	ColorSequenceKeypoint.new(0.40, Color3.fromRGB(70, 255, 155)),
+	ColorSequenceKeypoint.new(0.60, Color3.fromRGB(70, 205, 255)),
+	ColorSequenceKeypoint.new(0.80, Color3.fromRGB(190, 105, 255)),
+	ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 70, 110))
+})
+RainbowGrad.Parent = MainStroke
+
+-- Hàm tạo nút bấm phát sáng vàng lấp lánh (Gold Shimmer Button)
+local goldShimmerGradients = {}
+local function applyGoldShimmerButton(btn, isActive)
+	btn.BackgroundColor3 = isActive and Color3.fromRGB(255, 205, 55) or Color3.fromRGB(185, 145, 42)
+	btn.TextColor3 = Color3.fromRGB(28, 20, 4)
+
+	local corner = btn:FindFirstChildOfClass("UICorner") or Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 12)
+	corner.Parent = btn
+
+	local stroke = btn:FindFirstChildOfClass("UIStroke") or Instance.new("UIStroke")
+	stroke.Color = isActive and Color3.fromRGB(255, 248, 175) or Color3.fromRGB(230, 185, 75)
+	stroke.Thickness = isActive and 1.8 or 1.2
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	stroke.Parent = btn
+
+	local grad = btn:FindFirstChild("GoldShimmer")
+	if not grad then
+		grad = Instance.new("UIGradient")
+		grad.Name = "GoldShimmer"
+		grad.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0.0, Color3.fromRGB(215, 160, 35)),
+			ColorSequenceKeypoint.new(0.35, Color3.fromRGB(255, 215, 75)),
+			ColorSequenceKeypoint.new(0.50, Color3.fromRGB(255, 255, 225)), -- Tia sáng lấp lánh
+			ColorSequenceKeypoint.new(0.65, Color3.fromRGB(255, 215, 75)),
+			ColorSequenceKeypoint.new(1.0, Color3.fromRGB(215, 160, 35))
+		})
+		grad.Rotation = 20
+		grad.Parent = btn
+		table.insert(goldShimmerGradients, grad)
+	end
+end
+
+-- Thanh tiêu đề kính lỏng (kéo thả)
 local TopBar = Instance.new("Frame")
-TopBar.Size = UDim2.new(1, 0, 0, 34)
-TopBar.BackgroundColor3 = Color3.fromRGB(22, 25, 34)
+TopBar.Size = UDim2.new(1, 0, 0, 38)
+TopBar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+TopBar.BackgroundTransparency = 0.88
 TopBar.BorderSizePixel = 0
 TopBar.Parent = MainFrame
 
 local TopCorner = Instance.new("UICorner")
-TopCorner.CornerRadius = UDim.new(0, 14)
+TopCorner.CornerRadius = UDim.new(0, 20)
 TopCorner.Parent = TopBar
 
 local TitleLabel = Instance.new("TextLabel")
-TitleLabel.Size = UDim2.new(1, -70, 1, 0)
-TitleLabel.Position = UDim2.new(0, 12, 0, 0)
+TitleLabel.Size = UDim2.new(1, -84, 1, 0)
+TitleLabel.Position = UDim2.new(0, 14, 0, 0)
 TitleLabel.BackgroundTransparency = 1
-TitleLabel.Text = "KENJI BOOST • FIX LAG 10-90%"
-TitleLabel.TextColor3 = Color3.fromRGB(235, 240, 255)
+TitleLabel.Text = "KENJI GLASS • ROTARY BOOST"
+TitleLabel.TextColor3 = Color3.fromRGB(250, 252, 255)
 TitleLabel.TextSize = 13
 TitleLabel.Font = Enum.Font.GothamBold
 TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
 TitleLabel.Parent = TopBar
 
 local MinBtn = Instance.new("TextButton")
-MinBtn.Size = UDim2.new(0, 26, 0, 22)
-MinBtn.Position = UDim2.new(1, -60, 0.5, -11)
-MinBtn.BackgroundColor3 = Color3.fromRGB(36, 41, 56)
+MinBtn.Size = UDim2.new(0, 28, 0, 24)
+MinBtn.Position = UDim2.new(1, -66, 0.5, -12)
 MinBtn.Text = "-"
-MinBtn.TextColor3 = Color3.fromRGB(220, 225, 240)
-MinBtn.TextSize = 14
+MinBtn.TextSize = 15
 MinBtn.Font = Enum.Font.GothamBold
 MinBtn.Parent = TopBar
-
-local MinCorner = Instance.new("UICorner")
-MinCorner.CornerRadius = UDim.new(0, 6)
-MinCorner.Parent = MinBtn
+applyGoldShimmerButton(MinBtn, true)
 
 local CloseBtn = Instance.new("TextButton")
-CloseBtn.Size = UDim2.new(0, 26, 0, 22)
-CloseBtn.Position = UDim2.new(1, -30, 0.5, -11)
-CloseBtn.BackgroundColor3 = Color3.fromRGB(165, 45, 55)
+CloseBtn.Size = UDim2.new(0, 28, 0, 24)
+CloseBtn.Position = UDim2.new(1, -34, 0.5, -12)
 CloseBtn.Text = "X"
-CloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 CloseBtn.TextSize = 12
 CloseBtn.Font = Enum.Font.GothamBold
 CloseBtn.Parent = TopBar
+applyGoldShimmerButton(CloseBtn, true)
 
-local CloseCorner = Instance.new("UICorner")
-CloseCorner.CornerRadius = UDim.new(0, 6)
-CloseCorner.Parent = CloseBtn
-
--- Kéo thả mượt trên cả cảm ứng và chuột
+-- Kéo thả mượt trên cảm ứng và chuột
 do
 	local dragging = false
 	local dragInput, dragStart, startPos
@@ -344,7 +407,6 @@ do
 			dragging = true
 			dragStart = input.Position
 			startPos = MainFrame.Position
-
 			input.Changed:Connect(function()
 				if input.UserInputState == Enum.UserInputState.End then
 					dragging = false
@@ -368,32 +430,52 @@ end
 
 -- Vùng nội dung
 local Body = Instance.new("Frame")
-Body.Size = UDim2.new(1, -16, 1, -44)
-Body.Position = UDim2.new(0, 8, 0, 40)
+Body.Size = UDim2.new(1, -18, 1, -46)
+Body.Position = UDim2.new(0, 9, 0, 42)
 Body.BackgroundTransparency = 1
 Body.Parent = MainFrame
 
--- Khung Profile (Avatar + Tên + Thời gian chạy)
-local ProfileCard = Instance.new("Frame")
-ProfileCard.Size = UDim2.new(1, 0, 0, 56)
-ProfileCard.BackgroundColor3 = Color3.fromRGB(24, 28, 38)
-ProfileCard.BorderSizePixel = 0
-ProfileCard.Parent = Body
+-- Hàm tạo thẻ kính lỏng (Liquid Glass Card)
+local function createGlassCard(parent, size, pos, radius)
+	local card = Instance.new("Frame")
+	card.Size = size
+	card.Position = pos
+	card.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+	card.BackgroundTransparency = 0.89
+	card.BorderSizePixel = 0
+	card.Parent = parent
 
-local ProfCorner = Instance.new("UICorner")
-ProfCorner.CornerRadius = UDim.new(0, 10)
-ProfCorner.Parent = ProfileCard
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, radius or 14)
+	c.Parent = card
+
+	local s = Instance.new("UIStroke")
+	s.Color = Color3.fromRGB(255, 255, 255)
+	s.Transparency = 0.72
+	s.Thickness = 1
+	s.Parent = card
+
+	return card
+end
+
+-- Thẻ Profile (Avatar + Tên + Thời gian chạy)
+local ProfileCard = createGlassCard(Body, UDim2.new(1, 0, 0, 56), UDim2.new(0, 0, 0, 0), 14)
 
 local AvatarImg = Instance.new("ImageLabel")
 AvatarImg.Size = UDim2.new(0, 42, 0, 42)
 AvatarImg.Position = UDim2.new(0, 7, 0.5, -21)
-AvatarImg.BackgroundColor3 = Color3.fromRGB(35, 40, 54)
+AvatarImg.BackgroundColor3 = Color3.fromRGB(35, 42, 58)
 AvatarImg.BorderSizePixel = 0
 AvatarImg.Parent = ProfileCard
 
 local AvatarCorner = Instance.new("UICorner")
 AvatarCorner.CornerRadius = UDim.new(1, 0)
 AvatarCorner.Parent = AvatarImg
+
+local AvatarStroke = Instance.new("UIStroke")
+AvatarStroke.Color = Color3.fromRGB(255, 225, 110)
+AvatarStroke.Thickness = 1.5
+AvatarStroke.Parent = AvatarImg
 
 pcall(function()
 	local thumb = Players:GetUserThumbnailAsync(
@@ -406,10 +488,10 @@ end)
 
 local NameLabel = Instance.new("TextLabel")
 NameLabel.Size = UDim2.new(1, -58, 0, 20)
-NameLabel.Position = UDim2.new(0, 55, 0, 7)
+NameLabel.Position = UDim2.new(0, 56, 0, 7)
 NameLabel.BackgroundTransparency = 1
 NameLabel.Text = LocalPlayer.DisplayName .. " (@" .. LocalPlayer.Name .. ")"
-NameLabel.TextColor3 = Color3.fromRGB(240, 244, 255)
+NameLabel.TextColor3 = Color3.fromRGB(250, 252, 255)
 NameLabel.TextSize = 12
 NameLabel.Font = Enum.Font.GothamBold
 NameLabel.TextXAlignment = Enum.TextXAlignment.Left
@@ -418,176 +500,322 @@ NameLabel.Parent = ProfileCard
 
 local RuntimeLabel = Instance.new("TextLabel")
 RuntimeLabel.Size = UDim2.new(1, -58, 0, 18)
-RuntimeLabel.Position = UDim2.new(0, 55, 0, 28)
+RuntimeLabel.Position = UDim2.new(0, 56, 0, 28)
 RuntimeLabel.BackgroundTransparency = 1
 RuntimeLabel.Text = "Thời gian chạy: 00:00:00"
-RuntimeLabel.TextColor3 = Color3.fromRGB(150, 165, 195)
+RuntimeLabel.TextColor3 = Color3.fromRGB(210, 225, 250)
 RuntimeLabel.TextSize = 11
 RuntimeLabel.Font = Enum.Font.Gotham
 RuntimeLabel.TextXAlignment = Enum.TextXAlignment.Left
 RuntimeLabel.Parent = ProfileCard
 
--- Khung FPS & Ping
+-- Thẻ FPS & Ping
 local StatsRow = Instance.new("Frame")
 StatsRow.Size = UDim2.new(1, 0, 0, 34)
 StatsRow.Position = UDim2.new(0, 0, 0, 62)
 StatsRow.BackgroundTransparency = 1
 StatsRow.Parent = Body
 
+local FpsCard = createGlassCard(StatsRow, UDim2.new(0.485, 0, 1, 0), UDim2.new(0, 0, 0, 0), 12)
 local FpsBox = Instance.new("TextLabel")
-FpsBox.Size = UDim2.new(0.485, 0, 1, 0)
-FpsBox.BackgroundColor3 = Color3.fromRGB(24, 28, 38)
+FpsBox.Size = UDim2.new(1, 0, 1, 0)
+FpsBox.BackgroundTransparency = 1
 FpsBox.Text = "FPS: --"
-FpsBox.TextColor3 = Color3.fromRGB(80, 235, 145)
+FpsBox.TextColor3 = Color3.fromRGB(95, 255, 165)
 FpsBox.TextSize = 12
 FpsBox.Font = Enum.Font.GothamBold
-FpsBox.Parent = StatsRow
+FpsBox.Parent = FpsCard
 
-local FpsCorner = Instance.new("UICorner")
-FpsCorner.CornerRadius = UDim.new(0, 8)
-FpsCorner.Parent = FpsBox
-
+local PingCard = createGlassCard(StatsRow, UDim2.new(0.485, 0, 1, 0), UDim2.new(0.515, 0, 0, 0), 12)
 local PingBox = Instance.new("TextLabel")
-PingBox.Size = UDim2.new(0.485, 0, 1, 0)
-PingBox.Position = UDim2.new(0.515, 0, 0, 0)
-PingBox.BackgroundColor3 = Color3.fromRGB(24, 28, 38)
+PingBox.Size = UDim2.new(1, 0, 1, 0)
+PingBox.BackgroundTransparency = 1
 PingBox.Text = "Ping: -- ms"
-PingBox.TextColor3 = Color3.fromRGB(95, 185, 255)
+PingBox.TextColor3 = Color3.fromRGB(115, 210, 255)
 PingBox.TextSize = 12
 PingBox.Font = Enum.Font.GothamBold
-PingBox.Parent = StatsRow
+PingBox.Parent = PingCard
 
-local PingCorner = Instance.new("UICorner")
-PingCorner.CornerRadius = UDim.new(0, 8)
-PingCorner.Parent = PingBox
+-- ================= VÒNG XOAY GIẢM ĐỒ HỌA 10% - 90% CÓ MŨI TÊN =================
+local DialCard = createGlassCard(Body, UDim2.new(1, 0, 0, 148), UDim2.new(0, 0, 0, 102), 16)
 
--- Nút chọn mức FPS (60 / 90 / 120 / Mặc định)
-local FpsCapBtn = Instance.new("TextButton")
-FpsCapBtn.Size = UDim2.new(1, 0, 0, 34)
-FpsCapBtn.Position = UDim2.new(0, 0, 0, 102)
-FpsCapBtn.BackgroundColor3 = Color3.fromRGB(40, 75, 135)
-FpsCapBtn.BorderSizePixel = 0
-FpsCapBtn.Text = "Mức FPS tối đa: 60 FPS (Bấm để đổi)"
-FpsCapBtn.TextColor3 = Color3.fromRGB(245, 248, 255)
-FpsCapBtn.TextSize = 12
-FpsCapBtn.Font = Enum.Font.GothamBold
-FpsCapBtn.Parent = Body
+local DialHeader = Instance.new("TextLabel")
+DialHeader.Size = UDim2.new(1, -16, 0, 20)
+DialHeader.Position = UDim2.new(0, 10, 0, 4)
+DialHeader.BackgroundTransparency = 1
+DialHeader.Text = "XOAY CHỈNH MỨC GIẢM ĐỒ HỌA (10% - 90%)"
+DialHeader.TextColor3 = Color3.fromRGB(255, 232, 130)
+DialHeader.TextSize = 11
+DialHeader.Font = Enum.Font.GothamBold
+DialHeader.TextXAlignment = Enum.TextXAlignment.Left
+DialHeader.Parent = DialCard
 
-local FpsCapCorner = Instance.new("UICorner")
-FpsCapCorner.CornerRadius = UDim.new(0, 8)
-FpsCapCorner.Parent = FpsCapBtn
+-- Khung vòng xoay bên trái
+local DialHolder = Instance.new("Frame")
+DialHolder.Size = UDim2.new(0, 114, 0, 114)
+DialHolder.Position = UDim2.new(0, 10, 0, 26)
+DialHolder.BackgroundTransparency = 1
+DialHolder.Parent = DialCard
 
-FpsCapBtn.MouseButton1Click:Connect(function()
-	currentFPSIndex = (currentFPSIndex % #FPSModes) + 1
-	Config.TargetFPS = FPSModes[currentFPSIndex]
-	local labelText = (Config.TargetFPS == 0) and "Mặc định" or (tostring(Config.TargetFPS) .. " FPS")
-	FpsCapBtn.Text = "Mức FPS tối đa: " .. labelText .. " (Bấm để đổi)"
-	applyFPSCap(Config.TargetFPS)
-end)
+-- Vòng tròn đĩa xoay
+local DialCircle = Instance.new("Frame")
+DialCircle.Name = "DialCircle"
+DialCircle.Size = UDim2.new(0, 92, 0, 92)
+DialCircle.Position = UDim2.new(0.5, -46, 0.5, -46)
+DialCircle.BackgroundColor3 = Color3.fromRGB(28, 34, 52)
+DialCircle.BackgroundTransparency = 0.25
+DialCircle.BorderSizePixel = 0
+DialCircle.Active = true
+DialCircle.Parent = DialHolder
 
--- Hàng chọn % Giảm Lag (10% -> 90%) + Nút Bật/Tắt Fix Lag
-local LagRow = Instance.new("Frame")
-LagRow.Size = UDim2.new(1, 0, 0, 34)
-LagRow.Position = UDim2.new(0, 0, 0, 142)
-LagRow.BackgroundTransparency = 1
-LagRow.Parent = Body
+local DialCorner = Instance.new("UICorner")
+DialCorner.CornerRadius = UDim.new(1, 0)
+DialCorner.Parent = DialCircle
 
-local LagPercentBtn = Instance.new("TextButton")
-LagPercentBtn.Size = UDim2.new(0.42, 0, 1, 0)
-LagPercentBtn.BackgroundColor3 = Color3.fromRGB(65, 52, 115)
-LagPercentBtn.BorderSizePixel = 0
-LagPercentBtn.Text = "Mức giảm: 80%"
-LagPercentBtn.TextColor3 = Color3.fromRGB(245, 248, 255)
-LagPercentBtn.TextSize = 12
-LagPercentBtn.Font = Enum.Font.GothamBold
-LagPercentBtn.Parent = LagRow
+local DialStroke = Instance.new("UIStroke")
+DialStroke.Color = Color3.fromRGB(255, 215, 80)
+DialStroke.Thickness = 2
+DialStroke.Parent = DialCircle
 
-local LagPercentCorner = Instance.new("UICorner")
-LagPercentCorner.CornerRadius = UDim.new(0, 8)
-LagPercentCorner.Parent = LagPercentBtn
-
-local FixLagToggleBtn = Instance.new("TextButton")
-FixLagToggleBtn.Size = UDim2.new(0.55, 0, 1, 0)
-FixLagToggleBtn.Position = UDim2.new(0.45, 0, 0, 0)
-FixLagToggleBtn.BackgroundColor3 = Color3.fromRGB(34, 39, 52)
-FixLagToggleBtn.BorderSizePixel = 0
-FixLagToggleBtn.Text = "Fix Lag: TẮT"
-FixLagToggleBtn.TextColor3 = Color3.fromRGB(245, 248, 255)
-FixLagToggleBtn.TextSize = 12
-FixLagToggleBtn.Font = Enum.Font.GothamBold
-FixLagToggleBtn.Parent = LagRow
-
-local FixLagToggleCorner = Instance.new("UICorner")
-FixLagToggleCorner.CornerRadius = UDim.new(0, 8)
-FixLagToggleCorner.Parent = FixLagToggleBtn
-
-local function refreshFixLagUI()
-	LagPercentBtn.Text = "Mức giảm: " .. tostring(Config.LagPercent) .. "%"
-	FixLagToggleBtn.Text = "Fix Lag (" .. tostring(Config.LagPercent) .. "%): " .. (Config.FixLagEnabled and "BẬT" or "TẮT")
-	FixLagToggleBtn.BackgroundColor3 = Config.FixLagEnabled and Color3.fromRGB(32, 115, 75) or Color3.fromRGB(34, 39, 52)
+-- Các vạch chia mốc 10% -> 90% quanh vòng xoay (-135 độ tới +135 độ)
+local function percentToAngle(pct)
+	local t = (pct - 10) / 80 -- 0..1
+	return -135 + t * 270
 end
 
-LagPercentBtn.MouseButton1Click:Connect(function()
-	currentLagIndex = (currentLagIndex % #LagLevels) + 1
-	Config.LagPercent = LagLevels[currentLagIndex]
-	refreshFixLagUI()
-	if Config.FixLagEnabled then
-		applyFixLagPercent(true, Config.LagPercent)
+local function angleToPercent(deg)
+	local clamped = math.clamp(deg, -135, 135)
+	local t = (clamped + 135) / 270
+	local step = math.floor(t * 8 + 0.5) -- 0..8
+	return 10 + step * 10
+end
+
+local tickLabels = {}
+for pct = 10, 90, 10 do
+	local ang = math.rad(percentToAngle(pct) - 90)
+	local r = 52
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(0, 22, 0, 12)
+	lbl.Position = UDim2.new(0.5, math.cos(ang) * r - 11, 0.5, math.sin(ang) * r - 6)
+	lbl.BackgroundTransparency = 1
+	lbl.Text = tostring(pct)
+	lbl.TextSize = 9
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextColor3 = Color3.fromRGB(185, 200, 230)
+	lbl.Parent = DialHolder
+	tickLabels[pct] = lbl
+end
+
+-- Kim mũi tên xoay chỉ hướng giảm đồ họa
+local PointerArm = Instance.new("Frame")
+PointerArm.Name = "PointerArm"
+PointerArm.Size = UDim2.new(1, 0, 1, 0)
+PointerArm.BackgroundTransparency = 1
+PointerArm.Parent = DialCircle
+
+local ArrowShaft = Instance.new("Frame")
+ArrowShaft.Size = UDim2.new(0, 4, 0, 30)
+ArrowShaft.Position = UDim2.new(0.5, -2, 0, 10)
+ArrowShaft.BackgroundColor3 = Color3.fromRGB(255, 220, 75)
+ArrowShaft.BorderSizePixel = 0
+ArrowShaft.Parent = PointerArm
+
+local ShaftCorner = Instance.new("UICorner")
+ShaftCorner.CornerRadius = UDim.new(1, 0)
+ShaftCorner.Parent = ArrowShaft
+
+-- Đầu mũi tên tam giác ▲
+local ArrowTip = Instance.new("TextLabel")
+ArrowTip.Size = UDim2.new(0, 16, 0, 16)
+ArrowTip.Position = UDim2.new(0.5, -8, 0, 1)
+ArrowTip.BackgroundTransparency = 1
+ArrowTip.Text = "▲"
+ArrowTip.TextColor3 = Color3.fromRGB(255, 240, 120)
+ArrowTip.TextSize = 13
+ArrowTip.Font = Enum.Font.GothamBold
+ArrowTip.Parent = PointerArm
+
+-- Tâm núm xoay hiển thị % hiện tại
+local CenterCap = Instance.new("Frame")
+CenterCap.Size = UDim2.new(0, 38, 0, 38)
+CenterCap.Position = UDim2.new(0.5, -19, 0.5, -19)
+CenterCap.BackgroundColor3 = Color3.fromRGB(255, 205, 55)
+CenterCap.BorderSizePixel = 0
+CenterCap.Parent = DialCircle
+
+local CapCorner = Instance.new("UICorner")
+CapCorner.CornerRadius = UDim.new(1, 0)
+CapCorner.Parent = CenterCap
+
+local DialValueText = Instance.new("TextLabel")
+DialValueText.Size = UDim2.new(1, 0, 1, 0)
+DialValueText.BackgroundTransparency = 1
+DialValueText.Text = "80%"
+DialValueText.TextColor3 = Color3.fromRGB(25, 18, 4)
+DialValueText.TextSize = 11
+DialValueText.Font = Enum.Font.GothamBold
+DialValueText.Parent = CenterCap
+
+-- Thông tin mô tả mức giảm & nút Bật/Tắt Fix Lag bên phải vòng xoay
+local SideInfo = Instance.new("Frame")
+SideInfo.Size = UDim2.new(1, -134, 0, 114)
+SideInfo.Position = UDim2.new(0, 128, 0, 26)
+SideInfo.BackgroundTransparency = 1
+SideInfo.Parent = DialCard
+
+local LevelDescLabel = Instance.new("TextLabel")
+LevelDescLabel.Size = UDim2.new(1, 0, 0, 66)
+LevelDescLabel.Position = UDim2.new(0, 0, 0, 2)
+LevelDescLabel.BackgroundTransparency = 1
+LevelDescLabel.TextWrapped = true
+LevelDescLabel.TextXAlignment = Enum.TextXAlignment.Left
+LevelDescLabel.TextYAlignment = Enum.TextYAlignment.Top
+LevelDescLabel.TextColor3 = Color3.fromRGB(235, 242, 255)
+LevelDescLabel.TextSize = 11
+LevelDescLabel.Font = Enum.Font.Gotham
+LevelDescLabel.Parent = SideInfo
+
+local FixLagToggleBtn = Instance.new("TextButton")
+FixLagToggleBtn.Size = UDim2.new(1, 0, 0, 38)
+FixLagToggleBtn.Position = UDim2.new(0, 0, 1, -40)
+FixLagToggleBtn.TextSize = 12
+FixLagToggleBtn.Font = Enum.Font.GothamBold
+FixLagToggleBtn.Parent = SideInfo
+
+local function getLevelSummary(pct)
+	if pct <= 20 then
+		return "Mức " .. pct .. "% (Nhẹ): Tắt bóng đổ & hiệu ứng ánh sáng hậu kỳ."
+	elseif pct <= 40 then
+		return "Mức " .. pct .. "% (Vừa nhẹ): Giảm sóng nước & ẩn họa tiết Decal/Texture."
+	elseif pct <= 60 then
+		return "Mức " .. pct .. "% (Trung bình): Tắt hạt hiệu ứng, khói lửa & sương mù."
+	elseif pct <= 80 then
+		return "Mức " .. pct .. "% (Mạnh): Hạ đồ họa Level 1, SmoothPlastic khối lớn."
+	else
+		return "Mức 90% (Tối đa): SmoothPlastic toàn bộ map, tối ưu FPS cao nhất."
 	end
-end)
+end
+
+local function updateDialVisuals(pct)
+	PointerArm.Rotation = percentToAngle(pct)
+	DialValueText.Text = tostring(pct) .. "%"
+	LevelDescLabel.Text = getLevelSummary(pct)
+
+	for p, lbl in pairs(tickLabels) do
+		if p == pct then
+			lbl.TextColor3 = Color3.fromRGB(255, 230, 95)
+			lbl.TextSize = 11
+		else
+			lbl.TextColor3 = Color3.fromRGB(175, 190, 220)
+			lbl.TextSize = 9
+		end
+	end
+
+	FixLagToggleBtn.Text = (Config.FixLagEnabled and "ĐANG BẬT • " or "BẬT GIẢM • ") .. tostring(pct) .. "%"
+	applyGoldShimmerButton(FixLagToggleBtn, Config.FixLagEnabled)
+end
+
+-- Xử lý xoay vòng xoay bằng cảm ứng hoặc chuột
+do
+	local rotating = false
+
+	local function updateDialFromPos(screenPos)
+		local absPos = DialCircle.AbsolutePosition
+		local absSize = DialCircle.AbsoluteSize
+		local center = absPos + (absSize * 0.5)
+		local dx = screenPos.X - center.X
+		local dy = screenPos.Y - center.Y
+		-- Góc tính theo trục thẳng đứng hướng lên trên = 0 độ
+		local deg = math.deg(math.atan2(dx, -dy))
+		local newPct = angleToPercent(deg)
+		if newPct ~= Config.LagPercent then
+			Config.LagPercent = newPct
+			playTickSound(newPct)
+			updateDialVisuals(newPct)
+			if Config.FixLagEnabled then
+				applyFixLagPercent(true, newPct)
+			end
+		end
+	end
+
+	DialCircle.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			rotating = true
+			updateDialFromPos(input.Position)
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					rotating = false
+				end
+			end)
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if rotating and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			updateDialFromPos(input.Position)
+		end
+	end)
+end
 
 FixLagToggleBtn.MouseButton1Click:Connect(function()
+	playClickSound()
 	Config.FixLagEnabled = not Config.FixLagEnabled
-	refreshFixLagUI()
+	updateDialVisuals(Config.LagPercent)
 	applyFixLagPercent(Config.FixLagEnabled, Config.LagPercent)
 end)
 
-refreshFixLagUI()
+updateDialVisuals(Config.LagPercent)
 
--- Nút Anti-AFK
-local function createToggle(text, yPos, initialState, callback)
-	local btn = Instance.new("TextButton")
-	btn.Size = UDim2.new(1, 0, 0, 34)
-	btn.Position = UDim2.new(0, 0, 0, yPos)
-	btn.BorderSizePixel = 0
-	btn.TextSize = 12
-	btn.Font = Enum.Font.GothamBold
-	btn.TextColor3 = Color3.fromRGB(245, 248, 255)
-	btn.Parent = Body
+-- Nút chọn mức FPS (Phát sáng vàng lấp lánh + âm thanh click)
+local FpsCapBtn = Instance.new("TextButton")
+FpsCapBtn.Size = UDim2.new(1, 0, 0, 36)
+FpsCapBtn.Position = UDim2.new(0, 0, 0, 256)
+FpsCapBtn.Text = "Mức FPS tối đa: 60 FPS"
+FpsCapBtn.TextSize = 12
+FpsCapBtn.Font = Enum.Font.GothamBold
+FpsCapBtn.Parent = Body
+applyGoldShimmerButton(FpsCapBtn, true)
 
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 8)
-	corner.Parent = btn
+FpsCapBtn.MouseButton1Click:Connect(function()
+	playClickSound()
+	currentFPSIndex = (currentFPSIndex % #FPSModes) + 1
+	Config.TargetFPS = FPSModes[currentFPSIndex]
+	local labelText = (Config.TargetFPS == 0) and "Mặc định" or (tostring(Config.TargetFPS) .. " FPS")
+	FpsCapBtn.Text = "Mức FPS tối đa: " .. labelText
+	applyFPSCap(Config.TargetFPS)
+end)
 
-	local state = initialState
-	local function refresh()
-		btn.Text = text .. ": " .. (state and "BẬT" or "TẮT")
-		btn.BackgroundColor3 = state and Color3.fromRGB(32, 115, 75) or Color3.fromRGB(34, 39, 52)
-	end
+-- Nút Anti-AFK (Phát sáng vàng lấp lánh + âm thanh click)
+local AntiAfkBtn = Instance.new("TextButton")
+AntiAfkBtn.Size = UDim2.new(1, 0, 0, 36)
+AntiAfkBtn.Position = UDim2.new(0, 0, 0, 298)
+AntiAfkBtn.TextSize = 12
+AntiAfkBtn.Font = Enum.Font.GothamBold
+AntiAfkBtn.Parent = Body
 
-	refresh()
-	btn.MouseButton1Click:Connect(function()
-		state = not state
-		refresh()
-		callback(state)
-	end)
-
-	return btn
+local function refreshAntiAfkBtn()
+	AntiAfkBtn.Text = "Anti-AFK (Chống văng): " .. (Config.AntiAFK and "BẬT" or "TẮT")
+	applyGoldShimmerButton(AntiAfkBtn, Config.AntiAFK)
 end
+refreshAntiAfkBtn()
 
-createToggle("Anti-AFK (Chống văng)", 182, Config.AntiAFK, function(v)
-	Config.AntiAFK = v
+AntiAfkBtn.MouseButton1Click:Connect(function()
+	playClickSound()
+	Config.AntiAFK = not Config.AntiAFK
+	refreshAntiAfkBtn()
 end)
 
 -- Thu gọn / Đóng UI
 MinBtn.MouseButton1Click:Connect(function()
+	playClickSound()
 	Config.Minimized = not Config.Minimized
 	Body.Visible = not Config.Minimized
-	MainFrame.Size = Config.Minimized and UDim2.new(0, 300, 0, 34) or UDim2.new(0, 300, 0, 305)
+	MainFrame.Size = Config.Minimized and UDim2.new(0, 315, 0, 38) or UDim2.new(0, 315, 0, 385)
 	MinBtn.Text = Config.Minimized and "+" or "-"
 end)
 
 CloseBtn.MouseButton1Click:Connect(function()
+	playClickSound()
 	if workspaceConn then
 		workspaceConn:Disconnect()
 		workspaceConn = nil
@@ -595,15 +823,29 @@ CloseBtn.MouseButton1Click:Connect(function()
 	ScreenGui:Destroy()
 end)
 
--- Áp dụng mức FPS ban đầu (60 FPS an toàn)
+-- Áp dụng FPS an toàn ban đầu
 applyFPSCap(Config.TargetFPS)
 
--- Vòng lặp cập nhật FPS, Ping, Thời gian chạy
+-- Vòng lặp cập nhật FPS, Ping, Thời gian chạy + hiệu ứng viền Rainbow & ánh vàng lấp lánh
 local startTime = os.clock()
 local frameCount = 0
 local lastTick = os.clock()
+local rainbowRot = 0
 
-RunService.RenderStepped:Connect(function()
+RunService.RenderStepped:Connect(function(dt)
+	-- Xoay viền Rainbow mượt
+	rainbowRot = (rainbowRot + dt * 95) % 360
+	RainbowGrad.Rotation = rainbowRot
+
+	-- Hiệu ứng vệt sáng vàng lấp lánh quét qua các nút
+	local shimmerOffset = -1 + ((os.clock() * 0.85) % 2)
+	for _, grad in ipairs(goldShimmerGradients) do
+		if grad and grad.Parent then
+			grad.Offset = Vector2.new(shimmerOffset, 0)
+		end
+	end
+
+	-- Cập nhật FPS / Ping / Thời gian chạy mỗi 0.5s
 	frameCount += 1
 	local now = os.clock()
 	local elapsed = now - lastTick
@@ -616,11 +858,11 @@ RunService.RenderStepped:Connect(function()
 		local targetText = (Config.TargetFPS == 0) and "Auto" or tostring(Config.TargetFPS)
 		FpsBox.Text = string.format("FPS: %d / %s", fps, targetText)
 		if fps >= 50 then
-			FpsBox.TextColor3 = Color3.fromRGB(80, 235, 145)
+			FpsBox.TextColor3 = Color3.fromRGB(95, 255, 165)
 		elseif fps >= 30 then
-			FpsBox.TextColor3 = Color3.fromRGB(250, 200, 75)
+			FpsBox.TextColor3 = Color3.fromRGB(255, 215, 85)
 		else
-			FpsBox.TextColor3 = Color3.fromRGB(245, 90, 95)
+			FpsBox.TextColor3 = Color3.fromRGB(255, 95, 105)
 		end
 
 		local pingMs = 0
@@ -629,11 +871,11 @@ RunService.RenderStepped:Connect(function()
 		end)
 		PingBox.Text = string.format("Ping: %d ms", pingMs)
 		if pingMs <= 100 then
-			PingBox.TextColor3 = Color3.fromRGB(95, 185, 255)
+			PingBox.TextColor3 = Color3.fromRGB(115, 210, 255)
 		elseif pingMs <= 200 then
-			PingBox.TextColor3 = Color3.fromRGB(250, 200, 75)
+			PingBox.TextColor3 = Color3.fromRGB(255, 215, 85)
 		else
-			PingBox.TextColor3 = Color3.fromRGB(245, 90, 95)
+			PingBox.TextColor3 = Color3.fromRGB(255, 95, 105)
 		end
 
 		local totalSec = math.floor(now - startTime)
