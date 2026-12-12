@@ -1,6 +1,7 @@
--- Script Gộp Nhẹ: Giữ Nhân Vật & Vật Thể + Tab Chọn Shader (Chiều Nắng Vàng Nhẹ) + FPS/Ping + Anti-AFK + Auto-Rejoin + Dọn RAM 60s
+-- Script Gộp: Fix Lag 80% (Giữ Nhân Vật & Mô Hình) + Tab Shader + FPS/Ping + Anti-AFK + Auto-Rejoin + Dọn RAM 60s
 local Players = game:GetService("Players")
 local Lighting = game:GetService("Lighting")
+local Workspace = game:GetService("Workspace")
 local RunService = game:GetService("RunService")
 local Stats = game:GetService("Stats")
 local TeleportService = game:GetService("TeleportService")
@@ -13,22 +14,153 @@ local LocalPlayer = Players.LocalPlayer
 if not LocalPlayer.Character then
     LocalPlayer.CharacterAdded:Wait()
 end
-task.wait(1.5)
+task.wait(1.2)
 
--- 1. KHÓA FPS
-if setfpscap then
-    pcall(function()
-        setfpscap(120)
-    end)
+-- 1. MỞ KHÓA FPS
+for _, fn in ipairs({setfpscap, set_fps_cap, fpscap}) do
+    if type(fn) == "function" then
+        pcall(function()
+            fn(120)
+        end)
+    end
 end
 
--- 2. FIX LAG NHẸ (GIỮ NGUYÊN NHÂN VẬT, TEXTURE & VẬT THỂ MAP)
+-- 2. FIX LAG 80% (CHỈ GIỮ NHÂN VẬT & CÁC MÔ HÌNH / VẬT THỂ CHÍNH)
 pcall(function()
     Lighting.GlobalShadows = false
-    settings().Rendering.QualityLevel = Enum.QualityLevel.Level04
+    Lighting.FogEnd = 5000
+    settings().Rendering.QualityLevel = Enum.QualityLevel.Level02
+
+    local terrain = Workspace:FindFirstChildOfClass("Terrain")
+    if terrain then
+        terrain.WaterWaveSize = 0
+        terrain.WaterWaveSpeed = 0
+        terrain.WaterReflectance = 0
+        terrain.WaterTransparency = 0.2
+    end
 end)
 
--- Lưu trạng thái ánh sáng gốc để có thể trả về Mặc Định Game bất cứ lúc nào
+local KEEP_KEYWORDS = {
+    "base", "floor", "ground", "platform", "road", "bridge", "wall", "fence",
+    "spawn", "egg", "pet", "stand", "slot", "chest", "crate", "box", "loot",
+    "reward", "prompt", "proximity", "click", "detector", "hitbox", "door", "portal"
+}
+
+local TRIM_KEYWORDS = {
+    "leaf", "leaves", "grass", "bush", "tree", "foliage", "flower", "cloud",
+    "debris", "prop", "deco", "decor", "ornament", "confetti", "lightpart"
+}
+
+local function isCharacterOrPet(obj)
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr.Character and obj:IsDescendantOf(plr.Character) then
+            return true
+        end
+    end
+    local cur = obj
+    for _ = 1, 5 do
+        if not cur or cur == Workspace then break end
+        local n = string.lower(cur.Name)
+        if string.find(n, "pet", 1, true) or string.find(n, "npc", 1, true) then
+            return true
+        end
+        cur = cur.Parent
+    end
+    return false
+end
+
+local function isProtectedModel(obj)
+    local cur = obj
+    for _ = 1, 6 do
+        if not cur or cur == Workspace then break end
+        local n = string.lower(cur.Name)
+        if cur:IsA("ProximityPrompt") or cur:IsA("ClickDetector") then
+            return true
+        end
+        for _, kw in ipairs(KEEP_KEYWORDS) do
+            if string.find(n, kw, 1, true) then
+                return true
+            end
+        end
+        cur = cur.Parent
+    end
+    return false
+end
+
+local function isTrimObject(obj)
+    local n = string.lower(obj.Name)
+    for _, kw in ipairs(TRIM_KEYWORDS) do
+        if string.find(n, kw, 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
+local function applyFixLag80(obj)
+    if not obj or not obj.Parent then return end
+
+    -- Giữ nguyên nhân vật và pet
+    if isCharacterOrPet(obj) then
+        if obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam") then
+            obj.Enabled = false
+        end
+        return
+    end
+
+    -- Tắt hiệu ứng hạt/vệt sáng/lửa/khói nặng
+    if obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam")
+        or obj:IsA("Fire") or obj:IsA("Smoke") or obj:IsA("Sparkles") or obj:IsA("Explosion") then
+        obj.Enabled = false
+        return
+    end
+
+    -- Giữ các mô hình & vật thể chính, chỉ giảm bóng đổ và độ bóng
+    if isProtectedModel(obj) then
+        if obj:IsA("BasePart") then
+            obj.CastShadow = false
+            obj.Reflectance = 0
+            if obj.Material == Enum.Material.Neon or obj.Material == Enum.Material.Glass then
+                obj.Material = Enum.Material.SmoothPlastic
+            end
+        end
+        return
+    end
+
+    -- Cắt bớt các chi tiết trang trí phụ nhỏ gây nặng máy
+    if isTrimObject(obj) and obj:IsA("BasePart") then
+        obj.LocalTransparencyModifier = 0.85
+        obj.CastShadow = false
+        return
+    end
+
+    -- Các mô hình / part khác: giữ hình dạng mô hình, chuyển về SmoothPlastic và tắt bóng
+    if obj:IsA("BasePart") then
+        obj.Material = Enum.Material.SmoothPlastic
+        obj.Reflectance = 0
+        obj.CastShadow = false
+    elseif obj:IsA("Decal") or obj:IsA("Texture") then
+        obj.Transparency = 0.65
+    end
+end
+
+task.spawn(function()
+    local desc = Workspace:GetDescendants()
+    for i = 1, #desc do
+        pcall(applyFixLag80, desc[i])
+        if i % 300 == 0 then
+            task.wait()
+        end
+    end
+end)
+
+Workspace.DescendantAdded:Connect(function(obj)
+    task.delay(0.1, function()
+        pcall(applyFixLag80, obj)
+    end)
+end)
+
+-- 3. LƯU ÁNH SÁNG GỐC & PRESET SHADER (CHIỀU NẮNG VÀNG NHẸ)
 local originalLighting = {
     ClockTime = Lighting.ClockTime,
     Brightness = Lighting.Brightness,
@@ -56,9 +188,7 @@ local function clearCustomShaderNodes()
         "KenjiShader_Color",
         "KenjiShader_Bloom",
         "KenjiShader_SunRays",
-        "KenjiShader_DepthOfField",
-        "KenjiShader_Atmo",
-        "KenjiShader_Sky"
+        "KenjiShader_Atmo"
     }) do
         local existing = Lighting:FindFirstChild(name)
         if existing then
@@ -98,7 +228,6 @@ local function applyShaderPreset(presetName)
     end
 
     if presetName == "GoldenAfternoon" then
-        -- Shader trời buổi chiều ánh nắng vàng nhẹ
         pcall(function()
             Lighting.ClockTime = 16.35
             Lighting.Brightness = 1.65
@@ -145,7 +274,6 @@ local function applyShaderPreset(presetName)
             sunRays.Parent = Lighting
         end)
     elseif presetName == "WarmSunset" then
-        -- Shader hoàng hôn ấm
         pcall(function()
             Lighting.ClockTime = 17.85
             Lighting.Brightness = 1.35
@@ -175,7 +303,7 @@ local function applyShaderPreset(presetName)
     end
 end
 
--- 3. UI FPS/PING NỔI + NÚT MỞ TAB SHADER
+-- 4. UI FPS/PING NỔI + TAB SHADER
 pcall(function()
     if CoreGui:FindFirstChild("KenjiShaderOverlay") then
         CoreGui.KenjiShaderOverlay:Destroy()
@@ -239,7 +367,6 @@ local BtnCorner = Instance.new("UICorner")
 BtnCorner.CornerRadius = UDim.new(1, 0)
 BtnCorner.Parent = ShaderTabBtn
 
--- Cửa sổ Tab Shader
 local ShaderPanel = Instance.new("Frame")
 ShaderPanel.Size = UDim2.new(0, 230, 0, 152)
 ShaderPanel.Position = UDim2.new(0.5, -115, 0, 46)
@@ -302,11 +429,9 @@ ShaderTabBtn.MouseButton1Click:Connect(function()
     ShaderPanel.Visible = not ShaderPanel.Visible
 end)
 
--- Áp dụng sẵn Chiều Nắng Vàng Nhẹ khi bật script
 applyShaderPreset("GoldenAfternoon")
 TitleLabel.Text = "TAB SHADER • Chiều Nắng Vàng Nhẹ"
 
--- Cập nhật FPS & Ping
 local frameCount = 0
 local lastTime = tick()
 
@@ -325,7 +450,7 @@ RunService.RenderStepped:Connect(function()
     end
 end)
 
--- 4. ANTI-AFK
+-- 5. ANTI-AFK
 LocalPlayer.Idled:Connect(function()
     pcall(function()
         VirtualUser:CaptureController()
@@ -333,7 +458,7 @@ LocalPlayer.Idled:Connect(function()
     end)
 end)
 
--- 5. AUTO-REJOIN
+-- 6. AUTO-REJOIN
 local rejoining = false
 local function triggerRejoin()
     if rejoining then return end
@@ -357,7 +482,7 @@ GuiService.ErrorMessageChanged:Connect(function(msg)
     end
 end)
 
--- 6. DỌN RÁC RAM MỖI 60 GIÂY
+-- 7. DỌN RÁC RAM MỖI 60 GIÂY
 task.spawn(function()
     while task.wait(60) do
         pcall(function()
@@ -366,4 +491,4 @@ task.spawn(function()
     end
 end)
 
-print("Đã bật script kèm Tab Shader (Chiều Nắng Vàng Nhẹ)!")
+print("Đã kích hoạt Fix Lag 80% + Giữ Nhân Vật & Mô Hình + Tab Shader!")
