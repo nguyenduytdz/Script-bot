@@ -66,7 +66,7 @@ local HUB_CATALOG = {
 }
 
 -- Cầu nối Kick từ Termux qua GitHub Raw
-local RAW_JSON_URL = "https://raw.githubusercontent.com/nguyenduytdz/Script-bot/main/status_kick.json"
+local RAW_JSON_URL = "https://raw.githubusercontent.com/nguyenduytdz/Script-bot/refs/heads/main/Status-kick.json"
 local KICK_MSG = "bạn đã bị kick khỏi sever script này vui lòng vào lại"
 local KICK_POLL_INTERVAL = 3
 -- =====================================================================
