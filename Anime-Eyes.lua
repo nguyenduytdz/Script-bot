@@ -1,213 +1,296 @@
-- // Axiom Clean Win Teleporter (Loại bỏ hoàn toàn quái vật, chỉ dịch chuyển đến bục Win)
-local CoreGui = game:GetService("CoreGui")
+-- Services
 local Players = game:GetService("Players")
-local LocalPlayer = Players.LocalPlayer
 local RunService = game:GetService("RunService")
-local Stats = game:GetService("Stats")
 local Workspace = game:GetService("Workspace")
+local UserInputService = game:GetService("UserInputService")
 
-if CoreGui:FindFirstChild("AxiomSmartWinHub") then
-    CoreGui.AxiomSmartWinHub:Destroy()
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+
+-- Config
+local BOND_NAMES = {
+	"Bond",
+	"Bonds",
+	"SilverBond",
+	"GoldBond",
+	"BondItem"
+}
+
+local function isBondObject(inst)
+	if not inst:IsA("BasePart") and not inst:IsA("Model") then
+		return false
+	end
+	local lower = string.lower(inst.Name)
+	if string.find(lower, "bond", 1, true) then
+		return true
+	end
+	for _, name in ipairs(BOND_NAMES) do
+		if inst.Name == name then
+			return true
+		end
+	end
+	return false
 end
 
+local function getAnchorPart(obj)
+	if obj:IsA("BasePart") then
+		return obj
+	end
+	if obj:IsA("Model") then
+		return obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart", true)
+	end
+	return nil
+end
+
+local function collectBondsInMap()
+	local found = {}
+	for _, desc in ipairs(Workspace:GetDescendants()) do
+		if isBondObject(desc) then
+			-- Avoid double-counting parts belonging to an already-matched Bond model
+			local parentModel = desc:FindFirstAncestorOfClass("Model")
+			if not (parentModel and isBondObject(parentModel) and desc ~= parentModel.PrimaryPart) then
+				local part = getAnchorPart(desc)
+				if part then
+					table.insert(found, { object = desc, part = part })
+				end
+			end
+		end
+	end
+	return found
+end
+
+-- Build Rounded UI
 local ScreenGui = Instance.new("ScreenGui")
-ScreenGui.Name = "AxiomSmartWinHub"
-ScreenGui.Parent = CoreGui
+ScreenGui.Name = "AxiomBondFrameGui"
+ScreenGui.ResetOnSpawn = false
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ScreenGui.Parent = PlayerGui
 
 local MainFrame = Instance.new("Frame")
 MainFrame.Name = "MainFrame"
-MainFrame.Parent = ScreenGui
-MainFrame.BackgroundColor3 = Color3.fromRGB(15, 15, 18)
-MainFrame.Position = UDim2.new(0.5, -160, 0.4, -60)
-MainFrame.Size = UDim2.new(0, 320, 0, 160)
+MainFrame.Size = UDim2.fromOffset(250, 148)
+MainFrame.Position = UDim2.new(0.5, -125, 0.25, 0)
+MainFrame.BackgroundColor3 = Color3.fromRGB(18, 20, 26)
+MainFrame.BorderSizePixel = 0
 MainFrame.Active = true
-MainFrame.Draggable = true
+MainFrame.Parent = ScreenGui
 
-local UICorner = Instance.new("UICorner")
-UICorner.CornerRadius = UDim.new(0, 8)
-UICorner.Parent = MainFrame
+local MainCorner = Instance.new("UICorner")
+MainCorner.CornerRadius = UDim.new(0, 14)
+MainCorner.Parent = MainFrame
 
-local TopBar = Instance.new("Frame")
-TopBar.Parent = MainFrame
-TopBar.BackgroundTransparency = 1
-TopBar.Size = UDim2.new(1, 0, 0, 30)
+local Stroke = Instance.new("UIStroke")
+Stroke.Color = Color3.fromRGB(68, 76, 96)
+Stroke.Thickness = 1.2
+Stroke.Parent = MainFrame
 
-local StatusDot = Instance.new("Frame")
-StatusDot.Parent = TopBar
-StatusDot.BackgroundColor3 = Color3.fromRGB(50, 220, 100)
-StatusDot.Position = UDim2.new(0, 12, 0.5, -4)
-StatusDot.Size = UDim2.new(0, 8, 0, 8)
-local DotCorner = Instance.new("UICorner")
-DotCorner.CornerRadius = UDim.new(1, 0)
-DotCorner.Parent = StatusDot
+local Header = Instance.new("Frame")
+Header.Name = "Header"
+Header.Size = UDim2.new(1, 0, 0, 34)
+Header.BackgroundColor3 = Color3.fromRGB(28, 32, 42)
+Header.BorderSizePixel = 0
+Header.Parent = MainFrame
+
+local HeaderCorner = Instance.new("UICorner")
+HeaderCorner.CornerRadius = UDim.new(0, 14)
+HeaderCorner.Parent = Header
+
+local HeaderCover = Instance.new("Frame")
+HeaderCover.Size = UDim2.new(1, 0, 0, 14)
+HeaderCover.Position = UDim2.new(0, 0, 1, -14)
+HeaderCover.BackgroundColor3 = Color3.fromRGB(28, 32, 42)
+HeaderCover.BorderSizePixel = 0
+HeaderCover.Parent = Header
 
 local TitleLabel = Instance.new("TextLabel")
-TitleLabel.Parent = TopBar
+TitleLabel.Size = UDim2.new(1, -44, 1, 0)
+TitleLabel.Position = UDim2.fromOffset(12, 0)
 TitleLabel.BackgroundTransparency = 1
-TitleLabel.Position = UDim2.new(0, 28, 0, 0)
-TitleLabel.Size = UDim2.new(0, 240, 1, 0)
-TitleLabel.Font = Enum.Font.SourceSansBold
-TitleLabel.Text = "Smart Win - No Mobs"
-TitleLabel.TextColor3 = Color3.fromRGB(230, 230, 230)
+TitleLabel.Font = Enum.Font.GothamBold
 TitleLabel.TextSize = 13
 TitleLabel.TextXAlignment = Enum.TextXAlignment.Left
+TitleLabel.TextColor3 = Color3.fromRGB(240, 244, 255)
+TitleLabel.Text = "BOND FRAME"
+TitleLabel.Parent = Header
 
-local CloseBtn = Instance.new("TextButton")
-CloseBtn.Parent = TopBar
-CloseBtn.BackgroundTransparency = 1
-CloseBtn.Position = UDim2.new(1, -28, 0, 2)
-CloseBtn.Size = UDim2.new(0, 26, 1, 0)
-CloseBtn.Font = Enum.Font.SourceSansBold
-CloseBtn.Text = "✕"
-CloseBtn.TextColor3 = Color3.fromRGB(160, 160, 160)
-CloseBtn.TextSize = 14
+local ToggleBtn = Instance.new("TextButton")
+ToggleBtn.Size = UDim2.fromOffset(28, 22)
+ToggleBtn.Position = UDim2.new(1, -34, 0.5, -11)
+ToggleBtn.BackgroundColor3 = Color3.fromRGB(45, 52, 68)
+ToggleBtn.Font = Enum.Font.GothamBold
+ToggleBtn.TextSize = 12
+ToggleBtn.TextColor3 = Color3.fromRGB(230, 235, 245)
+ToggleBtn.Text = "-"
+ToggleBtn.Parent = Header
 
-CloseBtn.MouseButton1Click:Connect(function()
-    ScreenGui:Destroy()
-end)
+local ToggleCorner = Instance.new("UICorner")
+ToggleCorner.CornerRadius = UDim.new(0, 7)
+ToggleCorner.Parent = ToggleBtn
 
-local StatsContainer = Instance.new("Frame")
-StatsContainer.Parent = MainFrame
-StatsContainer.BackgroundTransparency = 1
-StatsContainer.Position = UDim2.new(0, 10, 0, 35)
-StatsContainer.Size = UDim2.new(1, -20, 0, 42)
+local Body = Instance.new("Frame")
+Body.Name = "Body"
+Body.Size = UDim2.new(1, -20, 1, -46)
+Body.Position = UDim2.fromOffset(10, 40)
+Body.BackgroundTransparency = 1
+Body.Parent = MainFrame
 
-local function createStatBox(name, xPos)
-    local box = Instance.new("Frame")
-    box.Parent = StatsContainer
-    box.BackgroundColor3 = Color3.fromRGB(25, 25, 32)
-    box.Position = UDim2.new(xPos, 0, 0, 0)
-    box.Size = UDim2.new(0.31, 0, 1, 0)
-    
-    local c = Instance.new("UICorner")
-    c.CornerRadius = UDim.new(0, 6)
-    c.Parent = box
-    
-    local nameLbl = Instance.new("TextLabel")
-    nameLbl.Parent = box
-    nameLbl.BackgroundTransparency = 1
-    nameLbl.Position = UDim2.new(0, 0, 0, 3)
-    nameLbl.Size = UDim2.new(1, 0, 0, 12)
-    nameLbl.Font = Enum.Font.SourceSansBold
-    nameLbl.Text = name
-    nameLbl.TextColor3 = Color3.fromRGB(130, 130, 140)
-    nameLbl.TextSize = 10
-    nameLbl.TextXAlignment = Enum.TextXAlignment.Center
-    
-    local valLbl = Instance.new("TextLabel")
-    valLbl.Name = "Value"
-    valLbl.Parent = box
-    valLbl.BackgroundTransparency = 1
-    valLbl.Position = UDim2.new(0, 0, 0, 15)
-    valLbl.Size = UDim2.new(1, 0, 0, 22)
-    valLbl.Font = Enum.Font.SourceSansBold
-    valLbl.Text = "0"
-    valLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
-    valLbl.TextSize = 14
-    valLbl.TextXAlignment = Enum.TextXAlignment.Center
-    
-    return valLbl
+local TimeLabel = Instance.new("TextLabel")
+TimeLabel.Size = UDim2.new(1, 0, 0, 22)
+TimeLabel.Position = UDim2.fromOffset(0, 0)
+TimeLabel.BackgroundTransparency = 1
+TimeLabel.Font = Enum.Font.GothamMedium
+TimeLabel.TextSize = 13
+TimeLabel.TextXAlignment = Enum.TextXAlignment.Left
+TimeLabel.TextColor3 = Color3.fromRGB(165, 210, 255)
+TimeLabel.Text = "Time: 00:00:00"
+TimeLabel.Parent = Body
+
+local BondsLabel = Instance.new("TextLabel")
+BondsLabel.Size = UDim2.new(1, 0, 0, 22)
+BondsLabel.Position = UDim2.fromOffset(0, 24)
+BondsLabel.BackgroundTransparency = 1
+BondsLabel.Font = Enum.Font.GothamMedium
+BondsLabel.TextSize = 13
+BondsLabel.TextXAlignment = Enum.TextXAlignment.Left
+BondsLabel.TextColor3 = Color3.fromRGB(140, 245, 185)
+BondsLabel.Text = "Bonds in Map: 0"
+BondsLabel.Parent = Body
+
+local FrameButton = Instance.new("TextButton")
+FrameButton.Name = "FrameButton"
+FrameButton.Size = UDim2.new(1, 0, 0, 36)
+FrameButton.Position = UDim2.new(0, 0, 1, -36)
+FrameButton.BackgroundColor3 = Color3.fromRGB(58, 128, 246)
+FrameButton.Font = Enum.Font.GothamBold
+FrameButton.TextSize = 14
+FrameButton.TextColor3 = Color3.fromRGB(255, 255, 255)
+FrameButton.Text = "Frame"
+FrameButton.Parent = Body
+
+local FrameBtnCorner = Instance.new("UICorner")
+FrameBtnCorner.CornerRadius = UDim.new(0, 10)
+FrameBtnCorner.Parent = FrameButton
+
+-- Dragging (Mouse + Touch)
+do
+	local dragging = false
+	local dragInput, dragStart, startPos
+
+	Header.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragging = true
+			dragStart = input.Position
+			startPos = MainFrame.Position
+			input.Changed:Connect(function()
+				if input.UserInputState == Enum.UserInputState.End then
+					dragging = false
+				end
+			end)
+		end
+	end)
+
+	Header.InputChanged:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			dragInput = input
+		end
+	end)
+
+	UserInputService.InputChanged:Connect(function(input)
+		if dragging and input == dragInput then
+			local delta = input.Position - dragStart
+			MainFrame.Position = UDim2.new(
+				startPos.X.Scale,
+				startPos.X.Offset + delta.X,
+				startPos.Y.Scale,
+				startPos.Y.Offset + delta.Y
+			)
+		end
+	end)
 end
 
-local PingVal = createStatBox("PING", 0)
-local FpsVal = createStatBox("FPS", 0.345)
-local TimeVal = createStatBox("TIME", 0.69)
-
-local AutoWinBtn = Instance.new("TextButton")
-AutoWinBtn.Parent = MainFrame
-AutoWinBtn.BackgroundColor3 = Color3.fromRGB(50, 150, 50)
-AutoWinBtn.Position = UDim2.new(0, 10, 0, 84)
-AutoWinBtn.Size = UDim2.new(1, -20, 0, 35)
-AutoWinBtn.Font = Enum.Font.SourceSansBold
-AutoWinBtn.Text = "AUTO WIN: [ TẮT ]"
-AutoWinBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-AutoWinBtn.TextSize = 14
-
-local BtnCorner = Instance.new("UICorner")
-BtnCorner.CornerRadius = UDim.new(0, 6)
-BtnCorner.Parent = AutoWinBtn
-
-local FooterLabel = Instance.new("TextLabel")
-FooterLabel.Parent = MainFrame
-FooterLabel.BackgroundTransparency = 1
-FooterLabel.Position = UDim2.new(0, 12, 0, 125)
-FooterLabel.Size = UDim2.new(1, -24, 0, 20)
-FooterLabel.Font = Enum.Font.SourceSans
-FooterLabel.Text = "created by axiom - boss man edition"
-FooterLabel.TextColor3 = Color3.fromRGB(100, 100, 115)
-FooterLabel.TextSize = 11
-FooterLabel.TextXAlignment = Enum.TextXAlignment.Left
-
-local smartWinActive = false
-
-AutoWinBtn.MouseButton1Click:Connect(function()
-    smartWinActive = not smartWinActive
-    if smartWinActive then
-        AutoWinBtn.Text = "AUTO WIN: [ BẬT ]"
-        AutoWinBtn.BackgroundColor3 = Color3.fromRGB(50, 200, 50)
-    else
-        AutoWinBtn.Text = "AUTO WIN: [ TẮT ]"
-        AutoWinBtn.BackgroundColor3 = Color3.fromRGB(150, 50, 50)
-    end
-    
-    task.spawn(function()
-        while smartWinActive do
-            pcall(function()
-                local targetPad = nil
-                
-                -- Quét chuẩn xác, loại trừ hoàn toàn các đối tượng là quái vật (Mobs/Enemies)
-                for _, obj in pairs(Workspace:GetDescendants()) do
-                    if not smartWinActive then break end
-                    if obj:IsA("Model") then
-                        local nameLower = obj.Name:lower()
-                        -- Chỉ nhận bục Win, tuyệt đối bỏ qua quái
-                        if (nameLower:find("win") or nameLower:find("pad") or nameLower:find("reward")) and not nameLower:find("mob") and not nameLower:find("enemy") and not obj:FindFirstChild("Humanoid") then
-                            local part = obj.PrimaryPart or obj:FindFirstChildWhichIsA("BasePart")
-                            if part then
-                                targetPad = part
-                                break
-                            end
-                        end
-                    end
-                end
-
-                -- Nếu tìm thấy bục Win chuẩn xác, dịch chuyển thẳng chân
-                if targetPad and LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart") then
-                    LocalPlayer.Character.HumanoidRootPart.CFrame = targetPad.CFrame + Vector3.new(0, 3, 0)
-                end
-            end)
-            task.wait(0.5)
-        end
-    end)
+-- Collapse Toggle
+local collapsed = false
+ToggleBtn.MouseButton1Click:Connect(function()
+	collapsed = not collapsed
+	Body.Visible = not collapsed
+	ToggleBtn.Text = collapsed and "+" or "-"
+	MainFrame.Size = collapsed and UDim2.fromOffset(250, 34) or UDim2.fromOffset(250, 148)
 end)
 
-local startTime = tick()
-local frameCount = 0
-local lastUpdate = tick()
-local currentFps = 60
+-- Pickup Dispatch (ProximityPrompt -> firetouchinterest -> Remote fallback)
+local function tryClaimBond(entry)
+	local obj, part = entry.object, entry.part
+	local character = LocalPlayer.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+
+	-- 1. ProximityPrompt if present
+	local prompt = obj:FindFirstChildWhichIsA("ProximityPrompt", true)
+	if prompt then
+		pcall(function()
+			fireproximityprompt(prompt)
+		end)
+	end
+
+	-- 2. Touch interest if executor exposes it
+	if root and typeof(firetouchinterest) == "function" then
+		pcall(function()
+			firetouchinterest(root, part, 0)
+			task.wait()
+			firetouchinterest(root, part, 1)
+		end)
+	end
+
+	-- 3. Local CFrame pull fallback for client-owned/unanchored pickups
+	if root and part and not part.Anchored then
+		pcall(function()
+			local origCF = part.CFrame
+			part.CFrame = root.CFrame
+			task.wait(0.03)
+			if part.Parent then
+				part.CFrame = origCF
+			end
+		end)
+	end
+end
+
+local busy = false
+FrameButton.MouseButton1Click:Connect(function()
+	if busy then return end
+	busy = true
+	FrameButton.Text = "Framing..."
+	FrameButton.BackgroundColor3 = Color3.fromRGB(38, 92, 185)
+
+	task.spawn(function()
+		local bonds = collectBondsInMap()
+		for _, entry in ipairs(bonds) do
+			if entry.object and entry.object.Parent then
+				tryClaimBond(entry)
+			end
+		end
+		task.wait(0.15)
+		local remaining = #collectBondsInMap()
+		BondsLabel.Text = "Bonds in Map: " .. tostring(remaining)
+		FrameButton.Text = "Frame"
+		FrameButton.BackgroundColor3 = Color3.fromRGB(58, 128, 246)
+		busy = false
+	end)
+end)
+
+-- Live Clock & Bond Count Loop
+local startClock = os.clock()
+local lastScan = 0
 
 RunService.RenderStepped:Connect(function()
-    frameCount = frameCount + 1
-    local now = tick()
-    if now - lastUpdate >= 1 then
-        currentFps = math.floor(frameCount / (now - lastUpdate))
-        frameCount = 0
-        lastUpdate = now
-    end
-    
-    local ping = 0
-    pcall(function()
-        ping = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue())
-    end)
-    
-    local elapsed = math.floor(now - startTime)
-    local hours = math.floor(elapsed / 3600)
-    local minutes = math.floor((elapsed % 3600) / 60)
-    local seconds = elapsed % 60
-    local timeStr = string.format("%d:%d:%d", hours, minutes, seconds)
-    
-    PingVal.Text = tostring(ping)
-    FpsVal.Text = tostring(currentFps)
-    TimeVal.Text = timeStr
+	local elapsed = math.floor(os.clock() - startClock)
+	local h = math.floor(elapsed / 3600)
+	local m = math.floor((elapsed % 3600) / 60)
+	local s = elapsed % 60
+	TimeLabel.Text = string.format("Time: %02d:%02d:%02d", h, m, s)
+
+	local now = os.clock()
+	if now - lastScan >= 0.75 then
+		lastScan = now
+		local count = #collectBondsInMap()
+		BondsLabel.Text = "Bonds in Map: " .. tostring(count)
+	end
 end)
